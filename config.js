@@ -4,7 +4,7 @@
 export default {
   google: {
     // Optional "Continue with Google". Paste a free OAuth client ID here (see docs/SETUP.md → Google sign-in).
-    clientId: '',
+    clientId: '819790838683-2q94cf1phnkl006litlbqpflnrmr9otl.apps.googleusercontent.com',
     // Only this Google account may unlock the vault. It's stored as a SHA-256 hash,
     // so the address itself never appears on the public site.
     allowedEmailSha256: '24e3e7152dfcb6eff3c37128cb82cc793d634c0541cd01fe046fcd68d2ff999f',
