@@ -1,7 +1,7 @@
 // Your login panel: password, Google, recovery key and pairing — plus first-run setup on a new vault.
 import { h, store, unb64, td } from '../lib/util.js';
 import { icon, GOOGLE_G } from '../ui/icons.js';
-import { unlockWithPassword, unlockWithRecovery, unlockWithGoogle, withPassword, parseHeader, decodePairing, WrongSecret } from '../crypto/header.js';
+import { unlockWithPassword, unlockWithRecovery, unlockWithGoogle, withPassword, parseHeader, decodePairing, WrongSecret, usesUsername } from '../crypto/header.js';
 import { Vault } from '../vault/vault.js';
 import { trustDevice, trustedVmk } from '../vault/device.js';
 import { unlockFileName, headerFileName } from '../auth/google.js';
@@ -70,6 +70,8 @@ export function initUnlock(ctx, { onUnlocked }) {
 
   function lockView() {
     const profile = store.get('nk.profile', {}) || {};
+    const withUser = usesUsername(ctx.header);
+    const user = withUser ? h('input', { class: 'lock-input', type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Username', 'aria-label': 'Username', required: true }) : null;
     const input = h('input', { class: 'lock-input', type: 'password', name: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password', required: true });
     const go = h('button', { class: 'lock-go', type: 'submit', 'aria-label': 'Unlock', html: icon('arrow-right') });
     statusEl = h('p', { class: 'lock-status', role: 'status', 'aria-live': 'polite' });
@@ -77,11 +79,12 @@ export function initUnlock(ctx, { onUnlocked }) {
     const form = h('form', { class: 'lock-form', onsubmit: async (e) => {
       e.preventDefault();
       const pw = input.value;
+      if (user && !user.value.trim()) { user.focus(); return; }
       if (!pw) { input.focus(); return; }
       setBusy(true);
       status('Deriving your key', { busy: true });
       try {
-        const vmk = await unlockWithPassword(ctx.header, pw);
+        const vmk = await unlockWithPassword(ctx.header, pw, user?.value);
         input.value = '';
         await finish(vmk, ctx.header, { remember: remember.checked });
       } catch (err) {
@@ -89,9 +92,10 @@ export function initUnlock(ctx, { onUnlocked }) {
         fail(err instanceof WrongSecret ? err.message : err.message || 'Something went wrong.');
         input.select();
       }
-    } }, h('div', { class: 'lock-field' }, input, go), statusEl);
+    } }, user ? h('div', { class: 'lock-field' }, user) : null, h('div', { class: 'lock-field' }, input, go), statusEl);
     const alt = h('div', { class: 'lock-alt' });
-    if (ctx.google.configured && ctx.header?.slots?.google) alt.append(googleButton());
+    // Shown even if this copy of the vault file predates linking Google: the Google flow fetches the newest one.
+    if (ctx.google.configured) alt.append(googleButton());
     alt.append(h('button', { class: 'lock-link', type: 'button', html: `${icon('key')}<span>Recovery key</span>`, onclick: () => render(recoveryView()) }));
     const view = h('div', { class: 'lock' }, head(),
       h('p', { class: 'lock-greet' }, greeting(profile.name)),
@@ -99,8 +103,9 @@ export function initUnlock(ctx, { onUnlocked }) {
       form,
       h('label', { class: 'lock-remember' }, remember, 'Keep this device unlocked for 30 days'),
       alt);
-    ctx.unlock = { focus: () => input.focus({ preventScroll: true }) };
-    setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches && scrollY < 10) input.focus({ preventScroll: true }); }, 1300);
+    const first = user || input;
+    ctx.unlock = { focus: () => first.focus({ preventScroll: true }) };
+    setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches && scrollY < 10) first.focus({ preventScroll: true }); }, 1300);
     return view;
   }
 
@@ -163,21 +168,24 @@ export function initUnlock(ctx, { onUnlocked }) {
   }
 
   function newPasswordView(vmk) {
+    const user = usesUsername(ctx.header) ? h('input', { class: 'lock-input', type: 'text', placeholder: 'Username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Username' }) : null;
     const a = h('input', { class: 'lock-input', type: 'password', placeholder: 'New password', autocomplete: 'new-password', 'aria-label': 'New password' });
     const b = h('input', { class: 'lock-input', type: 'password', placeholder: 'Repeat it', autocomplete: 'new-password', 'aria-label': 'Repeat new password' });
     statusEl = h('p', { class: 'lock-status', role: 'status', 'aria-live': 'polite' });
     a.addEventListener('input', () => status(a.value ? passwordStrength(a.value).text : ''));
     const form = h('form', { class: 'lock-form', onsubmit: async (e) => {
       e.preventDefault();
+      if (user && user.value.trim().length < 3) { fail('Choose a username of at least 3 characters.'); return; }
       if (!acceptablePassword(a.value)) { fail('Too easy to guess — use at least 10 characters, ideally a few unrelated words.'); return; }
       if (a.value !== b.value) { fail('The two passwords don’t match.'); return; }
       if (!(await confirmPasswordChoice(a.value))) return;
       setBusy(true);
       const pw = a.value;
+      const name = user?.value;
       try {
-        await finish(vmk, ctx.header, { afterOpen: async (vault) => { status('Saving your new password', { busy: true }); await vault.saveHeader(await withPassword(vault.header, vault.vmk, vault.keys, pw)); } });
+        await finish(vmk, ctx.header, { afterOpen: async (vault) => { status('Saving your new password', { busy: true }); await vault.saveHeader(await withPassword(vault.header, vault.vmk, vault.keys, pw, name)); } });
       } catch (err) { setBusy(false); fail(err.message); }
-    } }, a, b, h('button', { class: 'lock-cta', type: 'submit' }, 'Save and open'), statusEl);
+    } }, user, a, b, h('button', { class: 'lock-cta', type: 'submit' }, 'Save and open'), statusEl);
     return h('div', { class: 'lock' }, head(), h('p', { class: 'lock-greet' }, 'New password.'), metaLine('Your old one stops working'), form);
   }
 

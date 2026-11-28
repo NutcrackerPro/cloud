@@ -137,7 +137,7 @@
     </div>
     <dl class="spec">
       <div class="spec-row reveal"><dt>Encryption</dt><dd>AES-256-GCM, authenticated</dd><dd class="m">on this device</dd></div>
-      <div class="spec-row reveal"><dt>Password</dt><dd>Argon2id</dd><dd class="m">64 MiB · 3 passes</dd></div>
+      <div class="spec-row reveal"><dt>Sign-in</dt><dd>Username + password, hashed with Argon2id</dd><dd class="m">128 MiB · 3 passes</dd></div>
       <div class="spec-row reveal"><dt>File keys</dt><dd>A random 256-bit key per file</dd><dd class="m">never uploaded in the clear</dd></div>
       <div class="spec-row reveal"><dt>Pieces</dt><dd>8–16 MB, bound to file and position</dd><dd class="m">STREAM nonces</dd></div>
       <div class="spec-row reveal"><dt>Storage sees</dt><dd>Randomly named blobs of random bytes</dd><dd class="m">no names · no previews</dd></div>

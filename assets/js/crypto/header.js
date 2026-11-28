@@ -20,6 +20,19 @@ export class WrongSecret extends Error {
 const slotAad = (id, slot) => te.encode(`nk1|slot|${slot}|${id}`);
 const bootAad = (id) => te.encode(`nk1|boot|${id}`);
 
+// Username + password sign-in. The username is mixed into what Argon2id hashes, so it acts as a
+// second secret: the published vault file can't be tested against passwords without it too.
+// NUL can't be typed, so the join is unambiguous. Vaults made before usernames ("login" unset) use
+// the password alone.
+export const normalizeUsername = (u) => String(u || '').normalize('NFKC').trim().toLowerCase();
+export const usesUsername = (header) => header?.login === 'username';
+function loginSecret(header, password, username) {
+  if (!usesUsername(header)) return password;
+  const user = normalizeUsername(username);
+  if (!user) throw new WrongSecret('Enter your username.');
+  return `nk-user\u0000${user}\u0000${password}`;
+}
+
 async function passwordKek(password, kdf) {
   checkKdf(kdf);
   const raw = await argon2id(te.encode(password.normalize('NFKC')), unb64(kdf.salt), kdf);
@@ -63,7 +76,7 @@ export function formatRecovery(bytes) {
   return base32Encode(bytes).match(/.{1,4}/g).join('-');
 }
 
-export async function createHeader({ password, boot, kdf = KDF_DEFAULT }) {
+export async function createHeader({ username, password, boot, kdf = KDF_DEFAULT }) {
   const id = b64url(randomBytes(16));
   const vmk = randomBytes(32);
   const recovery = randomBytes(30); // 240 bits → 48 characters
@@ -74,7 +87,8 @@ export async function createHeader({ password, boot, kdf = KDF_DEFAULT }) {
     slots: {},
     boot: null,
   };
-  header.slots.password = b64(await seal(await passwordKek(password, header.kdf), vmk, slotAad(id, 'password')));
+  if (username !== undefined) header.login = 'username';
+  header.slots.password = b64(await seal(await passwordKek(loginSecret(header, password, username), header.kdf), vmk, slotAad(id, 'password')));
   header.slots.recovery = b64(await seal(await secretKek(recovery, id, 'recovery'), vmk, slotAad(id, 'recovery')));
   const keys = await deriveKeys(vmk, id);
   header.boot = b64(await seal(keys.boot, te.encode(JSON.stringify(boot)), bootAad(id)));
@@ -82,10 +96,10 @@ export async function createHeader({ password, boot, kdf = KDF_DEFAULT }) {
   return { header, vmk, keys, recoveryText: formatRecovery(recovery) };
 }
 
-export async function unlockWithPassword(header, password) {
-  const kek = await passwordKek(password, header.kdf);
+export async function unlockWithPassword(header, password, username) {
+  const kek = await passwordKek(loginSecret(header, password, username), header.kdf);
   try { return await unseal(kek, unb64(header.slots.password), slotAad(header.id, 'password')); }
-  catch { throw new WrongSecret('That password doesn’t open this vault.'); }
+  catch { throw new WrongSecret(usesUsername(header) ? 'That username and password don’t open this vault.' : 'That password doesn’t open this vault.'); }
 }
 
 export async function unlockWithRecovery(header, text) {
@@ -118,10 +132,10 @@ export async function withBoot(header, keys, boot) {
   return sign(h, keys);
 }
 
-export async function withPassword(header, vmk, keys, newPassword) {
+export async function withPassword(header, vmk, keys, newPassword, username) {
   const h = bump(clone(header));
   h.kdf = { ...h.kdf, salt: b64(randomBytes(16)) };
-  h.slots.password = b64(await seal(await passwordKek(newPassword, h.kdf), vmk, slotAad(h.id, 'password')));
+  h.slots.password = b64(await seal(await passwordKek(loginSecret(h, newPassword, username), h.kdf), vmk, slotAad(h.id, 'password')));
   return sign(h, keys);
 }
 

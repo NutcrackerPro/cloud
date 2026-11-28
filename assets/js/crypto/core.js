@@ -1,6 +1,6 @@
 // Cryptographic primitives. Everything here runs on the user's device.
 //
-//   Password hashing : Argon2id (RFC 9106) — 64 MiB memory, 3 passes
+//   Password hashing : Argon2id (RFC 9106) — 128 MiB memory, 3 passes (username + password)
 //   Encryption       : AES-256-GCM (authenticated) via the browser's WebCrypto
 //   Key derivation   : HKDF-SHA-256 (RFC 5869)
 //   File chunks      : STREAM construction — nonce = 7-byte prefix ‖ 32-bit counter ‖ last-chunk flag,
@@ -8,7 +8,7 @@
 
 import { te, randomBytes, concatBytes } from '../lib/util.js';
 
-export const KDF_DEFAULT = { alg: 'argon2id', m: 65536, t: 3, p: 1 }; // m in KiB → 64 MiB
+export const KDF_DEFAULT = { alg: 'argon2id', m: 131072, t: 3, p: 1 }; // m in KiB → 128 MiB (the vault file is public, so make guessing costly)
 
 export class IntegrityError extends Error {
   constructor(message) { super(message); this.name = 'IntegrityError'; }

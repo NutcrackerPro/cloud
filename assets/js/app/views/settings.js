@@ -106,7 +106,7 @@ function security(app) {
   });
   return sectionEl('security', 'Security', 'Your password never leaves this device. Changing it re-wraps your vault key — no files need re-uploading.',
     h('div', { class: 'set-card' },
-      row('Password', 'Argon2id · 64 MiB · 3 passes.', btn('Change password', async () => (await dlg()).changePasswordDialog(app), '', 'key')),
+      row(v.header.login === 'username' ? 'Username & password' : 'Password', `Argon2id · ${Math.round((v.header.kdf?.m || 65536) / 1024)} MiB · ${v.header.kdf?.t || 3} passes.`, btn('Change password', async () => (await dlg()).changePasswordDialog(app), '', 'key')),
       row('Recovery key', 'The only other way in if you forget your password.', btn('Make a new key', async () => (await dlg()).newRecoveryDialog(app))),
       row('Sign in with Google', googleOn ? 'On — your Google account can open this vault.' : g.configured ? 'Off. Turn on to unlock with one tap via your Google account.' : 'Needs a Google client ID in config.js first (docs/SETUP.md).',
         googleOn ? btn('Turn off', async () => (await dlg()).unlinkGoogle(app, () => app.render()), 'btn-danger')

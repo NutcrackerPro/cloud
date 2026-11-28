@@ -158,7 +158,7 @@ function aliveePanel(app) {
 function securityPanel(app) {
   const v = app.v;
   const list = h('ul', { class: 'checklist' },
-    item(true, 'Encrypted on this device', 'AES-256-GCM · Argon2id, 64 MiB · a new key for every file'),
+    item(true, 'Encrypted on this device', 'AES-256-GCM · Argon2id · a new key for every file'),
     item(Boolean(v.header.slots.recovery), 'Recovery key', 'Your way back in if you ever forget the password.'),
     item(v.header.slots.google ? true : null, 'Google sign-in', v.header.slots.google ? 'On — Google can open this vault too.' : 'Off — only your password and recovery key can.'),
     item(v.mirror ? true : false, 'Backup copy', v.mirror ? `${v.mirror.label} keeps a second copy of ${POLICY[v.mirrorPolicy]}.` : 'Off — add Google Drive, R2 or B2 in Settings → Storage.'),

@@ -2,7 +2,7 @@
 import { h, uid, b64, randomBytes, fmtDate, formatBytes } from '../lib/util.js';
 import { icon, GOOGLE_G } from '../ui/icons.js';
 import { openDialog, confirmDialog, promptDialog, toast, passwordStrength, acceptablePassword, confirmPasswordChoice } from '../ui/components.js';
-import { unlockWithPassword, withPassword, withNewRecovery, withGoogle, encodePairing, serializeHeader, WrongSecret } from '../crypto/header.js';
+import { unlockWithPassword, withPassword, withNewRecovery, withGoogle, encodePairing, serializeHeader, WrongSecret, usesUsername } from '../crypto/header.js';
 import { unlockFileName, headerFileName } from '../auth/google.js';
 import { kindPicker, storageForm } from './storage-forms.js';
 import { KINDS } from '../storage/index.js';
@@ -81,6 +81,8 @@ export async function pairDialog(app) {
 /* ---------- Security ---------- */
 
 export function changePasswordDialog(app) {
+  const withUser = usesUsername(app.v.header);
+  const user = withUser ? h('input', { class: 'input', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' }) : null;
   const cur = h('input', { class: 'input', type: 'password', autocomplete: 'current-password' });
   const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
   const b = h('input', { class: 'input', type: 'password', autocomplete: 'new-password' });
@@ -91,6 +93,7 @@ export function changePasswordDialog(app) {
   const d = openDialog({
     title: 'Change password',
     body: [
+      withUser ? h('label', { class: 'field' }, h('span', null, 'Username'), user, h('small', null, 'Stays the same. It’s needed to check your current password.')) : null,
       h('label', { class: 'field' }, h('span', null, 'Current password'), cur),
       h('label', { class: 'field' }, h('span', null, 'New password'), a), meter, note,
       h('label', { class: 'field' }, h('span', null, 'Repeat new password'), b),
@@ -102,11 +105,11 @@ export function changePasswordDialog(app) {
       if (a.value !== b.value) { err.textContent = 'The new passwords don’t match.'; return false; }
       if (!(await confirmPasswordChoice(a.value))) return false;
       button.textContent = 'Checking…';
-      try { await unlockWithPassword(app.v.header, cur.value); }
-      catch (e) { button.textContent = 'Change password'; err.textContent = e instanceof WrongSecret ? 'Your current password isn’t right.' : e.message; return false; }
+      try { await unlockWithPassword(app.v.header, cur.value, user?.value); }
+      catch (e) { button.textContent = 'Change password'; err.textContent = e instanceof WrongSecret ? (withUser ? 'Your username or current password isn’t right.' : 'Your current password isn’t right.') : e.message; return false; }
       button.textContent = 'Re-sealing…';
-      await app.v.saveHeader(await withPassword(app.v.header, app.v.vmk, app.v.keys, a.value));
-      toast('Password changed. Other devices switch over the next time they sync.');
+      await app.v.saveHeader(await withPassword(app.v.header, app.v.vmk, app.v.keys, a.value, user?.value));
+      toast(withUser ? 'Password changed. The login file on your website still opens with the old one until it’s republished.' : 'Password changed. Other devices switch over the next time they sync.');
       return true;
     } }],
   });

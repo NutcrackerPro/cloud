@@ -9,7 +9,7 @@ import { unlockFileName, headerFileName } from '../auth/google.js';
 import { qrSvg } from '../ui/qr.js';
 import { saveBlob } from '../vault/transfer.js';
 
-const STEPS = ['Password', 'Recovery key', 'Storage', 'Google sign-in', 'Ready'];
+const STEPS = ['Sign-in', 'Recovery key', 'Storage', 'Google sign-in', 'Ready'];
 
 export function runSetup(ctx) {
   return new Promise((resolve) => {
@@ -48,7 +48,8 @@ export function runSetup(ctx) {
 
     /* 1. Password */
     function passwordStep() {
-      const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'Your vault password' });
+      const u = h('input', { class: 'input', type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Username' });
+      const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'Password' });
       const b = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', placeholder: 'Type it again' });
       const reveal = h('button', { type: 'button', class: 'reveal-btn', 'aria-label': 'Show password', html: icon('eye') });
       reveal.addEventListener('click', () => { const t = a.type === 'password' ? 'text' : 'password'; a.type = t; b.type = t; reveal.innerHTML = icon(t === 'text' ? 'eye-off' : 'eye'); });
@@ -56,23 +57,26 @@ export function runSetup(ctx) {
       const meterText = h('p', { class: 'meter-text' });
       const next = h('button', { class: 'btn btn-primary btn-lg', type: 'submit', disabled: true }, 'Continue');
       const err = error();
+      // The username is part of the secret (see crypto/header.js), so the meter rates both together.
+      const both = () => `${u.value.trim()} ${a.value}`;
       const update = () => {
-        const s = passwordStrength(a.value);
+        const s = passwordStrength(both());
         meter.dataset.score = String(a.value ? s.score : 0);
         meterText.textContent = a.value ? `${s.text}${s.hint ? ` ${s.hint}` : ''} About ${s.bits} bits.` : '';
-        next.disabled = !acceptablePassword(a.value) || a.value !== b.value;
+        next.disabled = u.value.trim().length < 3 || !acceptablePassword(a.value) || a.value !== b.value;
       };
+      u.addEventListener('input', update);
       a.addEventListener('input', update);
       b.addEventListener('input', update);
       const form = h('form', { style: 'display:grid;gap:14px', onsubmit: async (e) => {
         e.preventDefault();
         if (next.disabled) return;
-        if (!(await confirmPasswordChoice(a.value))) return;
+        if (!(await confirmPasswordChoice(both()))) return;
         next.disabled = true;
         next.textContent = 'Creating your keys…';
         err.set('');
         try {
-          const created = await createHeader({ password: a.value, boot: { v: 1, backends: [], primary: null, mirror: null, mirrorPolicy: 'starred' } });
+          const created = await createHeader({ username: u.value, password: a.value, boot: { v: 1, backends: [], primary: null, mirror: null, mirrorPolicy: 'starred' } });
           Object.assign(state, created);
           a.value = ''; b.value = '';
           go(1);
@@ -82,13 +86,13 @@ export function runSetup(ctx) {
           next.textContent = 'Continue';
         }
       } },
-      h('div', { class: 'input-wrap' }, a, reveal), b, meter, meterText,
-      h('div', { class: 'note' }, h('span', { html: icon('info') }), h('div', null, 'Four or five random words make a password that’s strong and easy to remember — for example ', h('i', null, 'tidal walnut seventeen lantern'), '. Use one you don’t use anywhere else.')),
+      u, h('div', { class: 'input-wrap' }, a, reveal), b, meter, meterText,
+      h('div', { class: 'note' }, h('span', { html: icon('info') }), h('div', null, 'Pick a username nobody would guess — not your email, name or GitHub name. It works like a second password. A few unrelated words make the password strong, for example ', h('i', null, 'tidal walnut seventeen lantern'), '.')),
       err.el, h('div', { class: 'setup-actions' }, next));
       return panel(
         h('p', { class: 'eyebrow' }, 'Step 1 of 5'),
-        h('h2', null, 'Choose a password.'),
-        h('p', null, 'It’s the key to everything in your vault and it never leaves this device. That also means nobody — not Telegram, not Google, not us — can reset it for you.'),
+        h('h2', null, 'Choose your username and password.'),
+        h('p', null, 'You’ll sign in with these on any device. They never leave your device, so nobody — not Telegram, not Google — can reset them for you.'),
         form);
     }
 
@@ -111,7 +115,7 @@ export function runSetup(ctx) {
       return panel(
         h('p', { class: 'eyebrow' }, 'Step 2 of 5'),
         h('h2', null, 'Save your recovery key.'),
-        h('p', null, 'If you ever forget your password, this is the only other way in. Keep it offline: in a password manager, or printed and stored with important papers.'),
+        h('p', null, 'If you ever forget your username or password, this key gets you back in (so does Google, once it’s linked). Keep it offline: in a password manager, or printed and stored with important papers.'),
         h('div', { class: 'rkey', 'aria-label': 'Recovery key' }, ...groups.map((g) => h('span', null, g))),
         h('div', { class: 'setup-actions', style: 'margin-top:0' },
           h('button', { class: 'btn btn-primary', type: 'button', html: `${icon('download')}<span>Download as a text file</span>`, onclick: () => { saveBlob(new Blob([text()], { type: 'text/plain' }), 'Nutcracker recovery key.txt'); markSaved(); } }),
@@ -224,15 +228,15 @@ export function runSetup(ctx) {
       return panel(
         h('p', { class: 'eyebrow' }, 'Done'),
         h('h2', null, 'Your vault is ready.'),
-        h('p', null, 'Add your other devices now. Scan this with your phone’s camera, open the link, and enter your password. Each device only needs this once.'),
+        h('p', null, 'On any device, open this site and sign in with your username and password, or with Google. If a device ever says there’s no vault on it, scan this code with it once.'),
         h('div', { class: 'pair-box' },
           h('div', { class: 'qr', html: qrSvg(link) }),
           h('div', { style: 'display:grid;gap:10px' },
             h('p', { class: 'muted', style: 'font-size:14.5px' }, 'The link carries your encrypted vault file. It’s useless without your password, but keep it to your own devices.'),
             h('button', { class: 'btn', type: 'button', style: 'justify-self:start', html: `${icon('copy')}<span>Copy pairing link</span>`, onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Pairing link copied.'); } catch { toast('Copy didn’t work here.'); } } }))),
-        h('details', null, h('summary', { class: 'link', style: 'cursor:pointer' }, 'Or let any browser open it with just your password'),
+        h('details', null, h('summary', { class: 'link', style: 'cursor:pointer' }, 'Login file for your website (vault.json)'),
           h('div', { style: 'display:grid;gap:10px;margin-top:10px' },
-            h('p', { class: 'muted', style: 'font-size:14.5px' }, 'Put vault.json next to index.html on your site. It’s encrypted, so it’s safe to publish — but then your password alone protects it, so make it a strong one.'),
+            h('p', { class: 'muted', style: 'font-size:14.5px' }, 'This file lets any browser find your vault, so every device can sign in with just your username and password. It sits next to index.html on your site. It’s encrypted, but anyone can download it and try guesses, so your username and password together are the lock.'),
             h('button', { class: 'btn', type: 'button', style: 'justify-self:start', html: `${icon('download')}<span>Download vault.json</span>`, onclick: () => saveBlob(new Blob([serializeHeader(vault.header)], { type: 'application/json' }), 'vault.json') }))),
         h('div', { class: 'setup-actions' }, enter));
     }
