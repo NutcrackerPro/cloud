@@ -3,7 +3,7 @@
 import { h, uid, formatBytes } from '../lib/util.js';
 import { icon, GOOGLE_G } from '../ui/icons.js';
 import { KINDS } from '../storage/index.js';
-import { TelegramStore } from '../storage/telegram.js';
+import { TelegramStore, extractToken, looksLikeToken } from '../storage/telegram.js';
 import { S3Store } from '../storage/s3.js';
 
 function statusLine() {
@@ -34,17 +34,18 @@ export function kindPicker(selected, onPick, { kinds = ['telegram', 's3', 'gdriv
   return wrap;
 }
 
-export function storageForm(kind, ctx, existing) {
-  if (kind === 'telegram') return telegramForm(ctx, existing);
+// opts.onReady (Telegram only): called once a pasted token has been checked and its channel verified.
+export function storageForm(kind, ctx, existing, opts = {}) {
+  if (kind === 'telegram') return telegramForm(ctx, existing, opts);
   if (kind === 's3') return s3Form(ctx, existing);
   if (kind === 'gdrive') return driveForm(ctx, existing);
   return localForm(existing);
 }
 
 /* ---------- Telegram ---------- */
-function telegramForm(ctx, existing) {
+function telegramForm(ctx, existing, opts = {}) {
   const api = h('input', { class: 'input mono', value: existing?.api || 'https://api.telegram.org', spellcheck: 'false' });
-  const token = h('input', { class: 'input mono', type: 'password', placeholder: '123456789:AAF…', autocomplete: 'off', spellcheck: 'false', value: existing?.bots?.[0] || '' });
+  const token = h('input', { class: 'input mono', type: 'password', placeholder: 'Paste the token, or BotFather’s whole message', autocomplete: 'off', spellcheck: 'false', value: existing?.bots?.[0] || '' });
   const chat = h('input', { class: 'input mono', placeholder: '-100…', spellcheck: 'false', value: existing?.chat || '' });
   const extra = h('textarea', { class: 'textarea mono', rows: 3, placeholder: 'Optional: one more bot token per line', spellcheck: 'false' });
   extra.value = (existing?.bots || []).slice(1).join('\n');
@@ -89,6 +90,30 @@ function telegramForm(ctx, existing) {
       verified = `${token.value.trim()}|${chat.value.trim()}`;
     } catch (e) { chatS.bad(e.message); verified = null; throw e; }
   };
+
+  // Paste once, and the rest happens by itself: tidy the token → check it → find the channel → test it.
+  let run = 0, timer = 0;
+  const autoConnect = async () => {
+    const mine = ++run;
+    await findChats();
+    if (mine === run && verified && verified === `${token.value.trim()}|${chat.value.trim()}`) opts.onReady?.();
+  };
+  // Read the clipboard text itself, while it still has its line breaks.
+  token.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text') || '';
+    if (!looksLikeToken(text)) return;
+    e.preventDefault();
+    token.value = extractToken(text);
+    token.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  token.addEventListener('input', () => {
+    const clean = extractToken(token.value);
+    if (looksLikeToken(token.value) && clean !== token.value) token.value = clean;
+    clearTimeout(timer);
+    if (looksLikeToken(clean)) timer = setTimeout(autoConnect, 300);
+    else if (clean) tokenS.busy('That doesn’t look like a bot token yet. A token looks like 1234567890:AAF… (digits, a colon, then a long code).');
+    else tokenS.clear();
+  });
 
   const checkExtra = async () => {
     const tokens = extra.value.split(/\s+/).map((t) => t.trim()).filter(Boolean);

@@ -95,13 +95,11 @@ export function runSetup(ctx) {
     /* 2. Recovery key */
     function recoveryStep() {
       const groups = state.recoveryText.split('-');
-      const lastGroup = groups[groups.length - 1];
       const saved = h('input', { type: 'checkbox' });
-      const confirmIn = h('input', { class: 'input mono', placeholder: '····', maxlength: '4', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', style: 'max-width:160px' });
       const next = h('button', { class: 'btn btn-primary btn-lg', type: 'button', disabled: true }, 'Continue');
-      const update = () => { next.disabled = !(saved.checked && confirmIn.value.trim().toUpperCase() === lastGroup); };
+      const update = () => { next.disabled = !saved.checked; };
+      const markSaved = () => { saved.checked = true; update(); };
       saved.addEventListener('change', update);
-      confirmIn.addEventListener('input', update);
       next.addEventListener('click', () => go(2));
       const text = () => [
         'NUTCRACKER RECOVERY KEY', '', state.recoveryText, '',
@@ -116,18 +114,19 @@ export function runSetup(ctx) {
         h('p', null, 'If you ever forget your password, this is the only other way in. Keep it offline: in a password manager, or printed and stored with important papers.'),
         h('div', { class: 'rkey', 'aria-label': 'Recovery key' }, ...groups.map((g) => h('span', null, g))),
         h('div', { class: 'setup-actions', style: 'margin-top:0' },
-          h('button', { class: 'btn', type: 'button', html: `${icon('download')}<span>Download as a text file</span>`, onclick: () => saveBlob(new Blob([text()], { type: 'text/plain' }), 'Nutcracker recovery key.txt') }),
-          h('button', { class: 'btn', type: 'button', html: `${icon('copy')}<span>Copy</span>`, onclick: async () => { try { await navigator.clipboard.writeText(state.recoveryText); toast('Recovery key copied. Paste it somewhere safe, then clear your clipboard.'); } catch { toast('Copy didn’t work here — download it instead.'); } } }),
-          h('button', { class: 'btn', type: 'button', html: `${icon('file')}<span>Print</span>`, onclick: () => printKey(text()) })),
+          h('button', { class: 'btn btn-primary', type: 'button', html: `${icon('download')}<span>Download as a text file</span>`, onclick: () => { saveBlob(new Blob([text()], { type: 'text/plain' }), 'Nutcracker recovery key.txt'); markSaved(); } }),
+          h('button', { class: 'btn', type: 'button', html: `${icon('copy')}<span>Copy</span>`, onclick: async () => { try { await navigator.clipboard.writeText(state.recoveryText); toast('Recovery key copied. Paste it somewhere safe, then clear your clipboard.'); markSaved(); } catch { toast('Copy didn’t work here — download it instead.'); } } }),
+          h('button', { class: 'btn', type: 'button', html: `${icon('file')}<span>Print</span>`, onclick: () => { printKey(text()); markSaved(); } })),
         h('label', { class: 'check' }, saved, h('span', null, 'I’ve saved my recovery key somewhere safe.')),
-        h('label', { class: 'field' }, h('span', null, `To confirm, type the last four characters (group ${groups.length})`), confirmIn),
         h('div', { class: 'setup-actions' }, next));
     }
 
     /* 3. Storage */
     function storageStep() {
       let kind = 'telegram';
-      let form = storageForm(kind, ctx);
+      // Once the pasted bot token is checked and its channel tested, carry on without another click.
+      const formOpts = { onReady: () => setTimeout(() => { if (state.step === 2 && next.isConnected && !next.disabled) next.click(); }, 900) };
+      let form = storageForm(kind, ctx, undefined, formOpts);
       const formHost = h('div', { class: 'card', style: 'padding:22px' }, form.el);
       const err = error();
       const next = h('button', { class: 'btn btn-primary btn-lg', type: 'button' }, 'Continue');
@@ -151,7 +150,7 @@ export function runSetup(ctx) {
         h('p', { class: 'eyebrow' }, 'Step 3 of 5'),
         h('h2', null, 'Choose where your files live.'),
         h('p', null, 'Everything is encrypted before it’s uploaded, so storage only ever holds noise. You can add backup copies in Settings later.'),
-        kindPicker(kind, (k) => { kind = k; form = storageForm(k, ctx); formHost.replaceChildren(form.el); err.set(''); }),
+        kindPicker(kind, (k) => { kind = k; form = storageForm(k, ctx, undefined, formOpts); formHost.replaceChildren(form.el); err.set(''); }),
         formHost, err.el, h('div', { class: 'setup-actions' }, next));
     }
 
@@ -171,7 +170,7 @@ export function runSetup(ctx) {
         children.push(h('div', { class: 'setup-actions' }, next));
         return panel(...children);
       }
-      const link = h('button', { class: 'btn btn-lg', type: 'button', html: `${GOOGLE_G}<span>Link my Google account</span>` });
+      const link = h('button', { class: 'btn btn-primary btn-lg', type: 'button', html: `${GOOGLE_G}<span>Link my Google account</span>` });
       link.addEventListener('click', () => {
         const pending = ctx.google.signIn({ prompt: 'select_account' });
         s.className = 'status-line';
@@ -189,9 +188,10 @@ export function runSetup(ctx) {
           s.textContent = `Linked to ${prof.email}. You can now open the vault with Google.`;
           link.hidden = true;
           skip.hidden = true;
+          setTimeout(() => { if (state.step === 3) go(4); }, 1400);
         }).catch((ex) => { s.className = 'status-line bad'; s.textContent = ex.message; link.disabled = false; });
       });
-      children.push(h('div', { class: 'setup-actions' }, link, skip), s, h('div', { class: 'setup-actions' }, next));
+      children.push(h('div', { class: 'setup-actions' }, link, skip), s);
       return panel(...children);
     }
 

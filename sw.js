@@ -1,6 +1,6 @@
 // Offline shell for the installed app. Only this site's own files are cached — never your data,
 // never anything from Telegram, Google or a bucket (those requests aren't touched at all).
-const CACHE = 'nutcracker-shell-v2'; // bump whenever the site changes so installed apps refresh
+const CACHE = 'nutcracker-shell-v3'; // bump whenever the site changes so installed apps refresh
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'assets/css/base.css', 'assets/css/front.css', 'assets/css/app.css',

@@ -12,6 +12,25 @@ import { sleep, uid } from '../lib/util.js';
 
 const botIdOf = (token) => String(token).split(':')[0];
 
+// Retries for answers that aren't Bot API JSON at all (see call()). ~25 s in total.
+const GARBLED_RETRIES = 8;
+const garbledDelay = (attempt) => Math.min(6000, 700 * (attempt + 1)) * (0.75 + Math.random() * 0.5);
+
+// Pulls a bot token out of whatever was pasted — the bare token, or BotFather's whole message.
+// Tokens are "<bot id>:<35-character secret>". A one-line text box drops the message's line breaks,
+// gluing the next word onto the token ("…AAFxyzKeep your token"), so prefer exactly 35 characters.
+const FULL_RE = /^(\d{5,15}):([A-Za-z0-9_-]{30,64})$/;
+const BOUNDED_35 = /(?:^|[^0-9])(\d{5,15}):([A-Za-z0-9_-]{35})(?![A-Za-z0-9_-])/;
+const GLUED_35 = /(\d{5,15}):([A-Za-z0-9_-]{35})/;
+const BOUNDED_ANY = /(\d{5,15}):([A-Za-z0-9_-]{30,64})(?![A-Za-z0-9_-])/;
+export const extractToken = (text) => {
+  const s = String(text || '').trim();
+  if (FULL_RE.test(s)) return s;
+  const m = BOUNDED_35.exec(s) || GLUED_35.exec(s) || BOUNDED_ANY.exec(s);
+  return m ? `${m[1]}:${m[2]}` : s;
+};
+export const looksLikeToken = (text) => /\d{5,15}:[A-Za-z0-9_-]{30,}/.test(String(text || ''));
+
 export class TelegramStore extends Store {
   constructor(cfg) {
     super(cfg);
@@ -44,14 +63,22 @@ export class TelegramStore extends Store {
     for (let attempt = 0; ; attempt++) {
       const wait = (this.cooldown.get(botId) || 0) - Date.now();
       if (wait > 0) await sleep(wait, signal);
-      let data;
+      let data = null, status = 0;
       try {
         const res = await fetch(url, { method: 'POST', body, signal });
-        data = await res.json().catch(() => ({ ok: false, error_code: res.status, description: res.statusText }));
+        status = res.status;
+        const text = await res.text();
+        try { data = JSON.parse(text); } catch { data = null; }
       } catch (e) {
         if (isAbort(e)) throw e;
         if (attempt < attempts) { await sleep(backoff(attempt), signal); continue; }
         throw new StorageError('Couldn’t reach Telegram. Check your connection.', { cause: e });
+      }
+      // Telegram's front servers sometimes answer with an empty body (a bare HTTP 400) for a while.
+      // That isn't a real Bot API answer, so it's always worth trying again before giving up.
+      if (!data || typeof data.ok !== 'boolean') {
+        if (attempt < Math.max(attempts, GARBLED_RETRIES)) { await sleep(garbledDelay(attempt), signal); continue; }
+        throw new StorageError(`Telegram isn’t answering properly right now (HTTP ${status || '?'}). Wait a minute and try again.`, { status });
       }
       if (data.ok) return data.result;
       const code = data.error_code;
@@ -178,7 +205,7 @@ export class TelegramStore extends Store {
 
   static async check(api, token) {
     const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat: '0' });
-    return s.call(botIdOf(token), 'getMe', {}, { attempts: 1 });
+    return s.call(botIdOf(token), 'getMe', {}, { attempts: 3 });
   }
 
   // Finds channels/groups the bot was recently added to (from my_chat_member / channel_post updates).
@@ -186,7 +213,7 @@ export class TelegramStore extends Store {
     const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat: '0' });
     const updates = await s.call(botIdOf(token), 'getUpdates', {
       allowed_updates: ['my_chat_member', 'channel_post', 'message'], limit: 100, timeout: 0,
-    }, { attempts: 1 });
+    }, { attempts: 3 });
     const chats = new Map();
     for (const u of updates || []) {
       const c = u.my_chat_member?.chat || u.channel_post?.chat || u.message?.chat;
@@ -199,9 +226,9 @@ export class TelegramStore extends Store {
   static async verifyChat(api, token, chat) {
     const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat });
     const id = botIdOf(token);
-    const info = await s.call(id, 'getChat', { chat_id: chat }, { attempts: 1 });
+    const info = await s.call(id, 'getChat', { chat_id: chat }, { attempts: 3 });
     const probe = await s.call(id, 'sendDocument', { chat_id: chat, disable_notification: true, disable_content_type_detection: true },
-      { attempts: 1, file: { field: 'document', blob: new Blob([crypto.getRandomValues(new Uint8Array(32))]), name: 'nk-probe.bin' } });
+      { attempts: 3, file: { field: 'document', blob: new Blob([crypto.getRandomValues(new Uint8Array(32))]), name: 'nk-probe.bin' } });
     await s.call(id, 'deleteMessage', { chat_id: chat, message_id: probe.message_id }, { attempts: 1 }).catch(() => {});
     return info;
   }
