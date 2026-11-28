@@ -59,5 +59,17 @@ async function enter(vault) {
 }
 
 if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  // When an updated version of the site takes over, reload once so the old cached code never runs —
+  // but only while you're still at the front door (never mid-setup, mid-typing or inside the vault).
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    const busy = document.querySelector('.setup') || !document.getElementById('app')?.hidden
+      || [...document.querySelectorAll('.login input, .login textarea')].some((i) => i.value);
+    if (busy) return;
+    reloaded = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
