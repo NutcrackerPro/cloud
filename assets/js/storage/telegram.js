@@ -5,7 +5,9 @@
 // Each extra bot is an extra "speed lane": Telegram rate-limits per bot, so N bots ≈ N× upload speed.
 //
 // CORS note: api.telegram.org answers preflight (OPTIONS) requests with 501, so every call here is a
-// "simple" request — a POST with a FormData body and no custom headers. Never add headers.
+// "simple" request with no custom headers: a GET with a query string, or — only when a file is being
+// uploaded — a POST with a FormData body. Never add headers. Never send an empty FormData either:
+// api.telegram.org answers an empty multipart POST (e.g. getMe with no fields) with a bare HTTP 400.
 
 import { Store, StorageError, backoff, isAbort, readBody } from './base.js';
 import { sleep, uid } from '../lib/util.js';
@@ -52,20 +54,27 @@ export class TelegramStore extends Store {
   async call(botId, method, params = {}, { signal, file, attempts = 6 } = {}) {
     const token = this.tokens.get(String(botId));
     if (!token) throw new StorageError(`The bot that stored this piece (${botId}) is no longer in your settings.`, { fatal: true });
-    const body = new FormData();
-    for (const [k, v] of Object.entries(params)) {
-      if (v === undefined || v === null) continue;
-      body.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+    const fields = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]);
+    let url = `${this.api}/bot${token}/${method}`;
+    let init;
+    if (file) {
+      const body = new FormData();
+      for (const [k, v] of fields) body.append(k, v);
+      body.append(file.field, file.blob, file.name);
+      init = { method: 'POST', body };
+    } else {
+      const q = new URLSearchParams(fields).toString();
+      if (q) url += `?${q}`;
+      init = { method: 'GET', cache: 'no-store' };
     }
-    if (file) body.append(file.field, file.blob, file.name);
-    const url = `${this.api}/bot${token}/${method}`;
 
     for (let attempt = 0; ; attempt++) {
       const wait = (this.cooldown.get(botId) || 0) - Date.now();
       if (wait > 0) await sleep(wait, signal);
       let data = null, status = 0;
       try {
-        const res = await fetch(url, { method: 'POST', body, signal });
+        const res = await fetch(url, { ...init, signal });
         status = res.status;
         const text = await res.text();
         try { data = JSON.parse(text); } catch { data = null; }
