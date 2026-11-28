@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en" data-theme="vault">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nutcracker</title>
+  <meta name="description" content="Private archive.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b0d11">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; connect-src 'self' https:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; frame-src 'self' blob: https://accounts.google.com/gsi/; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/img/favicon-64.png" type="image/png" sizes="64x64">
+  <link rel="apple-touch-icon" href="assets/img/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Nutcracker">
+  <link rel="preload" href="assets/img/landing.webp" as="image" type="image/webp" fetchpriority="high">
+  <link rel="preload" href="assets/fonts/bodoni-moda-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/front.css">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <script src="assets/js/boot-theme.js"></script>
+</head>
+<body>
+<div class="front" id="front">
+
+  <header class="topnav">
+    <a class="brand" href="#top"><img class="avatar" data-avatar alt=""><span>Nutcracker</span></a>
+    <nav class="topnav-links" aria-label="Sections">
+      <a href="#seal">Encryption</a>
+      <a href="#ceiling">Storage</a>
+      <a href="#screens">Devices</a>
+      <a href="#spec">Specification</a>
+    </nav>
+    <button class="music-btn" id="music" type="button" aria-pressed="false" aria-label="Music">
+      <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="music-title">Free Bird</span>
+    </button>
+    <span class="clock" id="clock" aria-hidden="true"></span>
+  </header>
+
+  <!-- I. The door: artwork + your login -->
+  <section class="scene door-scene" data-scene="door" id="top">
+    <div class="door">
+      <div class="art-layer">
+        <div class="gate-art" aria-hidden="true"><div class="sky on"></div></div>
+        <canvas class="gate-fx" aria-hidden="true"></canvas>
+        <div class="art-shade" aria-hidden="true"></div>
+      </div>
+      <div class="masthead">
+        <p class="kicker">Private archive — Nº 001</p>
+        <h1 class="gate-word">Nutcracker</h1>
+        <p class="sub">Sealed on this device. Stored without a ceiling.</p>
+      </div>
+      <div class="login gate-dock">
+        <noscript><p>Nutcracker decrypts everything inside your browser, so it needs JavaScript.</p></noscript>
+      </div>
+      <div class="door-foot">
+        <span class="credit"></span>
+        <a class="scroll-cue" href="#seal"><span>Scroll</span><i aria-hidden="true"></i></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- II. Encryption -->
+  <section class="scene seal-scene" data-scene="seal" id="seal">
+    <div class="stage">
+      <div class="seal-copy">
+        <p class="label">I — Encryption</p>
+        <div class="seal-lines">
+          <p class="seal-line on"><span>01</span>Cut into pieces.</p>
+          <p class="seal-line"><span>02</span>Sealed with AES-256.</p>
+          <p class="seal-line"><span>03</span>Stored as noise.</p>
+        </div>
+        <p class="seal-note">Every photo is split, encrypted and given a random name before it leaves this device. Telegram keeps the pieces. Only your password can put them back together.</p>
+        <p class="seal-meter"><span data-seal-piece>Piece 01 / 24</span><span data-seal-nonce>nonce 3f9a00c1e27b</span></p>
+      </div>
+      <div class="seal-board">
+        <div class="seal-grid" aria-hidden="true"></div>
+        <div class="seal-bin" aria-hidden="true">
+          <span class="label">Telegram · private channel</span>
+          <b>x7Kq2mVa9.bin</b>
+          <i class="bin-fill"></i>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- III. Storage -->
+  <section class="scene ceiling-scene" data-scene="ceiling" id="ceiling">
+    <div class="stage">
+      <div class="ceil-head">
+        <p class="label">II — Storage</p>
+        <p class="ceil-note">Telegram holds everything, with no limit. Google, Cloudflare and Backblaze keep a second copy of what you star.</p>
+      </div>
+      <div class="meter-big" aria-live="off">
+        <span class="big-num" data-ceil-num>0</span><span class="big-unit" data-ceil-unit>GB</span>
+      </div>
+      <ol class="providers-list">
+        <li><span class="pname">Google Drive</span><span class="pcap">15 GB</span><span class="prole">Backup copy</span></li>
+        <li><span class="pname">Cloudflare R2</span><span class="pcap">10 GB</span><span class="prole">Backup copy</span></li>
+        <li><span class="pname">Backblaze B2</span><span class="pcap">10 GB</span><span class="prole">Backup copy</span></li>
+        <li><span class="pname">Telegram</span><span class="pcap">No limit</span><span class="prole">Main storage</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- IV. Devices -->
+  <section class="scene screens-scene" data-scene="screens" id="screens">
+    <div class="stage">
+      <div class="screens-head">
+        <p class="label">III — Devices</p>
+        <h2>One vault, every&nbsp;screen.</h2>
+      </div>
+      <div class="screens-window">
+        <div class="screens-track">
+          <article class="screen phone"><div class="frame"><div class="mini"></div></div><h3>iPhone &amp; iPad</h3><p>Safari · Add to Home Screen</p></article>
+          <article class="screen phone android"><div class="frame"><div class="mini"></div></div><h3>Android</h3><p>Chrome · Install app</p></article>
+          <article class="screen laptop"><div class="frame"><div class="mini"></div></div><h3>Mac</h3><p>Safari, Chrome or Edge</p></article>
+          <article class="screen desktop"><div class="frame"><div class="mini"></div></div><h3>Windows</h3><p>Chrome or Edge · Install app</p></article>
+          <article class="screen laptop chromebook"><div class="frame"><div class="mini"></div></div><h3>Chromebook</h3><p>Chrome · Install app</p></article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- V. Specification -->
+  <section class="spec-sec" id="spec">
+    <div class="spec-head">
+      <p class="label">IV — Specification</p>
+      <h2 class="reveal">The fine print, in&nbsp;full.</h2>
+    </div>
+    <dl class="spec">
+      <div class="spec-row reveal"><dt>Encryption</dt><dd>AES-256-GCM, authenticated</dd><dd class="m">on this device</dd></div>
+      <div class="spec-row reveal"><dt>Password</dt><dd>Argon2id</dd><dd class="m">64 MiB · 3 passes</dd></div>
+      <div class="spec-row reveal"><dt>File keys</dt><dd>A random 256-bit key per file</dd><dd class="m">never uploaded in the clear</dd></div>
+      <div class="spec-row reveal"><dt>Pieces</dt><dd>8–16 MB, bound to file and position</dd><dd class="m">STREAM nonces</dd></div>
+      <div class="spec-row reveal"><dt>Storage sees</dt><dd>Randomly named blobs of random bytes</dd><dd class="m">no names · no previews</dd></div>
+      <div class="spec-row reveal"><dt>Recovery</dt><dd>240-bit recovery key</dd><dd class="m">shown once</dd></div>
+      <div class="spec-row reveal"><dt>Keep-alive</dt><dd>Monthly automatic Telegram check-in</dd><dd class="m">GitHub Actions</dd></div>
+      <div class="spec-row reveal"><dt>Servers</dt><dd>None of my own</dd><dd class="m">static site · direct to storage</dd></div>
+      <div class="spec-row reveal"><dt>Cost</dt><dd>$0</dd><dd class="m">no plan · no card</dd></div>
+    </dl>
+  </section>
+
+  <section class="finale">
+    <div class="finale-card reveal">
+      <div class="bg sky" aria-hidden="true"></div>
+      <p class="label">Nutcracker</p>
+      <h2>Back to the vault.</h2>
+      <a class="btn btn-primary btn-lg" href="#top" data-focus-login>Unlock</a>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Nutcracker · Private archive</span>
+    <span>No trackers · Not indexed</span>
+  </footer>
+</div>
+
+<div id="app" hidden></div>
+
+<script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

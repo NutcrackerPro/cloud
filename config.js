@@ -1,0 +1,26 @@
+// Public settings for your Nutcracker site.
+// Nothing secret belongs here — this file is served to anyone who visits the site.
+
+export default {
+  google: {
+    // Optional "Continue with Google". Paste a free OAuth client ID here (see docs/SETUP.md → Google sign-in).
+    clientId: '',
+    // Only this Google account may unlock the vault. It's stored as a SHA-256 hash,
+    // so the address itself never appears on the public site.
+    allowedEmailSha256: '24e3e7152dfcb6eff3c37128cb82cc793d634c0541cd01fe046fcd68d2ff999f',
+  },
+
+  // Your profile picture (also used for the site icon).
+  avatar: 'assets/img/avatar.webp',
+
+  // Front-door artwork. Add more paths and they crossfade every `interval` milliseconds.
+  landing: {
+    images: ['assets/img/landing.webp'],
+    interval: 9000,
+    credit: '', // e.g. 'Artwork by @artist'
+  },
+
+  // Optional: publish your encrypted vault file at this path so any browser can open the vault
+  // with just your password (see docs/SETUP.md → Publishing vault.json).
+  vaultFile: 'vault.json',
+};

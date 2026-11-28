@@ -1,0 +1,208 @@
+// Telegram backend — unlimited free storage.
+//
+// Encrypted pieces are posted as documents into a private channel by your own bot(s).
+// Bot API limits: uploads ≤ 50 MB, downloads ≤ 20 MB per document, so pieces stay under 19 MB.
+// Each extra bot is an extra "speed lane": Telegram rate-limits per bot, so N bots ≈ N× upload speed.
+//
+// CORS note: api.telegram.org answers preflight (OPTIONS) requests with 501, so every call here is a
+// "simple" request — a POST with a FormData body and no custom headers. Never add headers.
+
+import { Store, StorageError, backoff, isAbort, readBody } from './base.js';
+import { sleep, uid } from '../lib/util.js';
+
+const botIdOf = (token) => String(token).split(':')[0];
+
+export class TelegramStore extends Store {
+  constructor(cfg) {
+    super(cfg);
+    this.api = (cfg.api || 'https://api.telegram.org').replace(/\/+$/, '');
+    this.chat = String(cfg.chat);
+    this.tokens = new Map((cfg.bots || []).map((t) => [botIdOf(t), t]));
+    this.lanes = [...this.tokens.keys()];
+    this.rr = 0;
+    this.cooldown = new Map();
+    this.paths = new Map();
+    this.anchorMsg = null;
+  }
+
+  get maxObject() { return 19 * 1024 * 1024; }
+  get parallelUp() { return Math.min(12, 2 * Math.max(1, this.lanes.length)); }
+  get parallelDown() { return 8; }
+  get capacity() { return Infinity; }
+
+  async call(botId, method, params = {}, { signal, file, attempts = 6 } = {}) {
+    const token = this.tokens.get(String(botId));
+    if (!token) throw new StorageError(`The bot that stored this piece (${botId}) is no longer in your settings.`, { fatal: true });
+    const body = new FormData();
+    for (const [k, v] of Object.entries(params)) {
+      if (v === undefined || v === null) continue;
+      body.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+    }
+    if (file) body.append(file.field, file.blob, file.name);
+    const url = `${this.api}/bot${token}/${method}`;
+
+    for (let attempt = 0; ; attempt++) {
+      const wait = (this.cooldown.get(botId) || 0) - Date.now();
+      if (wait > 0) await sleep(wait, signal);
+      let data;
+      try {
+        const res = await fetch(url, { method: 'POST', body, signal });
+        data = await res.json().catch(() => ({ ok: false, error_code: res.status, description: res.statusText }));
+      } catch (e) {
+        if (isAbort(e)) throw e;
+        if (attempt < attempts) { await sleep(backoff(attempt), signal); continue; }
+        throw new StorageError('Couldn’t reach Telegram. Check your connection.', { cause: e });
+      }
+      if (data.ok) return data.result;
+      const code = data.error_code;
+      if (code === 429) {
+        const ra = (data.parameters?.retry_after ?? 3) * 1000 + 250;
+        this.cooldown.set(botId, Date.now() + ra);
+        if (attempt < attempts + 6) continue;
+      }
+      if (code >= 500 && attempt < attempts) { await sleep(backoff(attempt), signal); continue; }
+      const fatal = code === 401 || code === 403 || code === 400 || code === 404;
+      const msg = code === 401 ? 'Telegram rejected the bot token.'
+        : code === 403 ? 'The bot isn’t allowed to post in that channel. Make it an admin.'
+        : `Telegram: ${data.description || 'request failed'}`;
+      throw new StorageError(msg, { status: code, fatal });
+    }
+  }
+
+  nextLane() {
+    // Prefer a lane that is not cooling down after a rate limit.
+    const now = Date.now();
+    for (let i = 0; i < this.lanes.length; i++) {
+      const id = this.lanes[(this.rr + i) % this.lanes.length];
+      if ((this.cooldown.get(id) || 0) <= now) { this.rr = (this.rr + i + 1) % this.lanes.length; return id; }
+    }
+    const id = this.lanes[this.rr % this.lanes.length];
+    this.rr++;
+    return id;
+  }
+
+  async connect() {
+    if (!this.lanes.length) { this.setState('error', 'No bot token'); return; }
+    try {
+      const chat = await this.call(this.lanes[0], 'getChat', { chat_id: this.chat }, { attempts: 2 });
+      this.chatTitle = chat.title || '';
+      // Stamped monthly by the GitHub keep-alive job (keepalive/keepalive.py).
+      const m = /Last check-in: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)/.exec(chat.description || '');
+      this.lastCheckIn = m ? Date.parse(m[1]) : null;
+      this.setState('ready');
+    } catch (e) {
+      this.setState('error', e.message);
+      throw e;
+    }
+  }
+
+  async put(bytes, { signal, onProgress } = {}) {
+    const lane = this.nextLane();
+    const t0 = performance.now();
+    const msg = await this.call(lane, 'sendDocument', {
+      chat_id: this.chat, disable_notification: true, disable_content_type_detection: true,
+    }, { signal, file: { field: 'document', blob: new Blob([bytes], { type: 'application/octet-stream' }), name: `${uid(9)}.bin` } });
+    const doc = msg.document;
+    if (!doc?.file_id) throw new StorageError('Telegram accepted the upload but returned no file reference.');
+    this.record('up', bytes.length, performance.now() - t0);
+    onProgress?.(bytes.length);
+    return { k: lane, m: msg.message_id, f: doc.file_id };
+  }
+
+  async filePath(ref, signal) {
+    const hit = this.paths.get(ref.f);
+    if (hit && hit.exp > Date.now()) return hit.path;
+    const f = await this.call(ref.k, 'getFile', { file_id: ref.f }, { signal });
+    this.paths.set(ref.f, { path: f.file_path, exp: Date.now() + 50 * 60 * 1000 });
+    return f.file_path;
+  }
+
+  async get(ref, { signal, onProgress } = {}) {
+    for (let attempt = 0; ; attempt++) {
+      const t0 = performance.now();
+      let got = 0;
+      try {
+        const path = await this.filePath(ref, signal);
+        const res = await fetch(`${this.api}/file/bot${this.tokens.get(String(ref.k))}/${path}`, { signal });
+        if (res.status === 404) { this.paths.delete(ref.f); throw new StorageError('Piece not found on Telegram', { status: 404 }); }
+        if (!res.ok) throw new StorageError(`Telegram download failed (${res.status})`, { status: res.status });
+        const bytes = await readBody(res, (n) => { got += n; onProgress?.(n); });
+        this.record('down', bytes.length, performance.now() - t0);
+        return bytes;
+      } catch (e) {
+        if (isAbort(e) || (e instanceof StorageError && e.fatal)) throw e;
+        if (got) onProgress?.(-got);
+        if (attempt >= 5) throw e;
+        await sleep(backoff(attempt), signal);
+      }
+    }
+  }
+
+  async del(ref) {
+    // Bots can't always delete old channel posts; that's fine — without the key the piece is noise.
+    try { await this.call(ref.k, 'deleteMessage', { chat_id: this.chat, message_id: ref.m }, { attempts: 1 }); } catch {}
+  }
+
+  async readAnchor({ signal } = {}) {
+    const lane = this.lanes[0];
+    const chat = await this.call(lane, 'getChat', { chat_id: this.chat }, { signal });
+    const pm = chat.pinned_message;
+    if (!pm?.document || !String(pm.document.file_name || '').startsWith('nk-anchor')) return null;
+    this.anchorMsg = pm.message_id;
+    return this.get({ k: lane, m: pm.message_id, f: pm.document.file_id }, { signal });
+  }
+
+  // Cheap "has anything changed?" check: the newest catalog revision is in the pinned file's name.
+  async peekAnchor() {
+    const chat = await this.call(this.lanes[0], 'getChat', { chat_id: this.chat }, { attempts: 2 });
+    const m = /^nk-anchor-(\d+)\.([A-Za-z0-9_-]+)\./.exec(chat.pinned_message?.document?.file_name || '');
+    return m ? { rev: Number(m[1]), sid: m[2] } : { rev: 0, sid: null };
+  }
+
+  async writeAnchor(bytes, { rev = 0, sid = 'x' } = {}) {
+    const lane = this.lanes[0];
+    const msg = await this.call(lane, 'sendDocument', {
+      chat_id: this.chat, disable_notification: true, disable_content_type_detection: true,
+    }, { file: { field: 'document', blob: new Blob([bytes], { type: 'application/octet-stream' }), name: `nk-anchor-${rev}.${sid}.${Date.now()}.bin` } });
+    await this.call(lane, 'pinChatMessage', { chat_id: this.chat, message_id: msg.message_id, disable_notification: true });
+    const previous = this.anchorMsg;
+    this.anchorMsg = msg.message_id;
+    // Older catalog versions stay in the channel (unpinned) as a safety net.
+    if (previous && previous !== msg.message_id) {
+      this.call(lane, 'unpinChatMessage', { chat_id: this.chat, message_id: previous }, { attempts: 1 }).catch(() => {});
+    }
+    return { k: lane, m: msg.message_id, f: msg.document?.file_id };
+  }
+
+  /* ---- setup helpers (used by the setup wizard) ---- */
+
+  static async check(api, token) {
+    const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat: '0' });
+    return s.call(botIdOf(token), 'getMe', {}, { attempts: 1 });
+  }
+
+  // Finds channels/groups the bot was recently added to (from my_chat_member / channel_post updates).
+  static async detectChats(api, token) {
+    const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat: '0' });
+    const updates = await s.call(botIdOf(token), 'getUpdates', {
+      allowed_updates: ['my_chat_member', 'channel_post', 'message'], limit: 100, timeout: 0,
+    }, { attempts: 1 });
+    const chats = new Map();
+    for (const u of updates || []) {
+      const c = u.my_chat_member?.chat || u.channel_post?.chat || u.message?.chat;
+      if (c && (c.type === 'channel' || c.type === 'supergroup' || c.type === 'group')) chats.set(String(c.id), { id: String(c.id), title: c.title || 'Untitled', type: c.type });
+    }
+    return [...chats.values()];
+  }
+
+  // Confirms the bot can post, pin and delete in the chosen chat.
+  static async verifyChat(api, token, chat) {
+    const s = new TelegramStore({ id: 'probe', kind: 'telegram', api, bots: [token], chat });
+    const id = botIdOf(token);
+    const info = await s.call(id, 'getChat', { chat_id: chat }, { attempts: 1 });
+    const probe = await s.call(id, 'sendDocument', { chat_id: chat, disable_notification: true, disable_content_type_detection: true },
+      { attempts: 1, file: { field: 'document', blob: new Blob([crypto.getRandomValues(new Uint8Array(32))]), name: 'nk-probe.bin' } });
+    await s.call(id, 'deleteMessage', { chat_id: chat, message_id: probe.message_id }, { attempts: 1 }).catch(() => {});
+    return info;
+  }
+}
