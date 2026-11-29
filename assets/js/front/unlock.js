@@ -9,6 +9,7 @@ import { passwordStrength, acceptablePassword, confirmPasswordChoice, toast } fr
 import { setAvatar } from './landing.js';
 import { makeDial } from './dial.js';
 import { headerFromFile } from './restore.js';
+import { lookSwitch } from '../ui/look.js';
 
 const greeting = (name) => {
   const hr = new Date().getHours();
@@ -20,7 +21,7 @@ const greeting = (name) => {
 // and the box stays as you left it next time.
 const REMEMBER = 'nk.remember';
 const wantsRemember = () => store.get(REMEMBER, false) === true;
-const VERSION = 13; // shown on the lock screen; keep in step with CACHE in sw.js
+const VERSION = 14; // shown on the lock screen; keep in step with CACHE in sw.js
 const WHY = {
   none: 'No saved sign-in on this device yet',
   expired: 'Your saved sign-in ran out',
@@ -33,7 +34,8 @@ export function initUnlock(ctx, { onUnlocked }) {
   let lockEl = null;
   let dial = null;
 
-  const render = (view) => { dock.replaceChildren(view); lockEl = view; };
+  // The two look buttons sit at the bottom of every login card.
+  const render = (view) => { view.append(lookSwitch()); dock.replaceChildren(view); lockEl = view; };
   const head = () => {
     const img = h('img', { class: 'lock-avatar', alt: '' });
     setAvatar(img, ctx.config.avatar);

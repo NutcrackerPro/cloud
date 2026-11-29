@@ -8,6 +8,7 @@ import { kindPicker, storageForm } from '../app/storage-forms.js';
 import { unlockFileName, headerFileName } from '../auth/google.js';
 import { qrSvg } from '../ui/qr.js';
 import { saveBlob } from '../vault/transfer.js';
+import { artSrc } from '../ui/look.js';
 
 const STEPS = ['Sign-in', 'Recovery key', 'Storage', 'Google sign-in', 'Ready'];
 
@@ -16,7 +17,7 @@ export function runSetup(ctx) {
     const state = { step: 0 };
     const stepsEl = h('ol', { class: 'setup-steps' }, ...STEPS.map((s) => h('li', null, s)));
     const main = h('div', { class: 'setup-main' });
-    const art = window.__nkArt ? h('img', { class: 'bg', src: window.__nkArt, alt: '' }) : null;
+    const art = h('img', { class: 'bg', src: artSrc(), 'data-art': '', alt: '' });
     const close = async () => {
       if (state.step < 4 && !(await confirmDialog({ title: 'Leave setup?', message: 'Nothing has been saved yet. You can start again any time.', confirm: 'Leave', danger: true }))) return;
       done(null);

@@ -87,10 +87,13 @@
 
 .drop { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: space-between; gap: 30px; min-height: 290px; padding: clamp(22px, 3vw, 34px); border-radius: var(--r-xl); color: #f3efe7; background: #0c1a44; border: 1px solid var(--line); transition: transform 0.35s var(--ease-out), box-shadow 0.35s; }
 .drop > img, .drop > .sky { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; transition: transform 1.4s var(--ease-out); }
-.drop > .sky { background: linear-gradient(170deg, #0f3fbf, #2a8cf0 70%, #42d6f3); }
 .drop::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgba(4, 7, 14, 0.86) 0%, rgba(4, 7, 14, 0.42) 55%, rgba(4, 7, 14, 0.1)); }
 .drop:hover > img { transform: scale(1.04); }
 .drop.over { transform: scale(1.01); box-shadow: 0 0 0 2px var(--gold); }
+[data-look="original"] .drop { background: #0d0e12; }
+[data-look="original"] .drop > img { object-position: 74% 46%; }
+.side-look { align-self: center; }
+.home-look { display: none; justify-content: center; margin-top: 22px; }
 .drop .label { color: var(--gold-2); }
 .drop h2 { margin-top: 12px; font-family: var(--font-display); font-weight: 400; font-size: clamp(38px, 3.8vw, 56px); line-height: 0.94; letter-spacing: -0.025em; max-width: 13ch; }
 .drop p { margin-top: 12px; max-width: 42ch; color: rgba(243, 239, 231, 0.8); font-size: 14.5px; }
@@ -298,6 +301,7 @@
   .topbar .m-brand .avatar { width: 32px; height: 32px; }
   .search kbd, .sync .label-text, .up-label { display: none; }
   .m-only { display: inline-flex; }
+  .home-look { display: flex; } /* the sidebar (and its buttons) is hidden on phones */
   .view { padding: 18px 14px 150px; }
   .hello h1 { font-size: clamp(44px, 12vw, 64px); }
   .stats { grid-template-columns: 1fr 1fr; gap: 8px; }

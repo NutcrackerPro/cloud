@@ -5,6 +5,13 @@ if (window.top !== window.self) {
   try { window.top.location.replace(window.self.location.href); } catch (e) {}
 }
 
+/* The chosen look ("original" unless Blue Archive was picked), before first paint. */
+(function () {
+  var look = 'original';
+  try { if (JSON.parse(localStorage.getItem('nk.look')) === 'archive') look = 'archive'; } catch (e) {}
+  document.documentElement.setAttribute('data-look', look);
+})();
+
 /* Applies the saved theme before first paint, so there's no flash of the wrong colours. */
 (function () {
   try {

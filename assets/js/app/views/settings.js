@@ -2,6 +2,7 @@
 import { h, store, formatBytes, fmtDate, relTime, formatSpeed } from '../../lib/util.js';
 import { icon, GOOGLE_G } from '../../ui/icons.js';
 import { toast, confirmDialog } from '../../ui/components.js';
+import { lookSwitch } from '../../ui/look.js';
 import { THEMES, ACCENTS, applyTheme, saveLocalTheme } from '../../ui/theme.js';
 import { setCursorEnabled } from '../../ui/cursor.js';
 import { music } from '../../ui/music.js';
@@ -85,6 +86,7 @@ function appearance(app) {
       row('Density', 'Compact fits more on screen.', h('div', { class: 'segmented' },
         h('button', { type: 'button', 'aria-pressed': String(s.density !== 'compact'), onclick: () => save({ density: 'comfortable' }) }, 'Comfortable'),
         h('button', { type: 'button', 'aria-pressed': String(s.density === 'compact'), onclick: () => save({ density: 'compact' }) }, 'Compact'))),
+      row('Look', 'Artwork on the front door and home page. This device only.', lookSwitch()),
       row('Greeting name', 'Shown on your login panel and home page.', name),
       row('Custom cursor', 'The ring and dot that follow your mouse. This device only.', toggle(store.get('nk.cursor', true) !== false, (on) => { setCursorEnabled(on); toast(on ? 'Cursor on.' : 'Cursor off.'); }, 'Custom cursor')),
       row('Music', `“${music.title}” on the front door and in the vault. This device only.`, toggle(music.wanted, (on) => { if (on) music.play(); else music.pause(); }, 'Music'))));

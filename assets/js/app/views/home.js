@@ -1,4 +1,5 @@
 // Home — the page you land on after unlocking.
+import { artSrc, lookSwitch } from '../../ui/look.js';
 import { h, formatBytes, relTime, fmtNum, fmtDate, kindOf } from '../../lib/util.js';
 import { icon } from '../../ui/icons.js';
 import { toast } from '../../ui/components.js';
@@ -80,14 +81,14 @@ export function renderHome(app) {
 
   root.append(h('div', { class: 'home-grid' },
     h('div', { class: 'home-col' }, dropCard(app), recentPanel(app)),
-    h('div', { class: 'home-col' }, storagePanel(app, s), aliveePanel(app), securityPanel(app))));
+    h('div', { class: 'home-col' }, storagePanel(app, s), aliveePanel(app), securityPanel(app))),
+    h('div', { class: 'home-look' }, lookSwitch()));
   return root;
 }
 
 function dropCard(app) {
-  const art = window.__nkArt;
   const card = h('section', { class: 'drop', 'data-drop-folder': '' },
-    art ? h('img', { src: art, alt: '' }) : h('div', { class: 'sky' }),
+    h('img', { src: artSrc(), 'data-art': '', alt: '' }),
     h('div', null,
       h('span', { class: 'label' }, 'Upload'),
       h('h2', null, 'Drop anything here.'),

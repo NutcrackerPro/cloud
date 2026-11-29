@@ -171,7 +171,8 @@ textarea.lock-input { height: 92px; padding: 14px 16px; resize: none; font-famil
 .seal-bin.filling { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
 
 /* ---------- III. Storage ---------- */
-.ceiling-scene { height: 250svh; }
+/* The storage section is always a night scene, whatever the colour theme (light themes made it unreadable). */
+.ceiling-scene { height: 250svh; --ink: #f3efe7; --ink-2: #bab4a9; --ink-3: #8b867e; --line-2: rgba(243, 239, 231, 0.15); background: #0a0a0d; color: var(--ink); }
 .ceiling-scene::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(80% 60% at 30% 60%, #12317f, transparent 70%), linear-gradient(180deg, #071233, #050a1c); opacity: var(--rise, 0); }
 .ceiling-scene .stage { display: grid; align-content: center; gap: clamp(20px, 3vw, 40px); padding: 90px clamp(16px, 5vw, 76px) 40px; }
 .ceil-head { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; flex-wrap: wrap; }
@@ -231,7 +232,6 @@ textarea.lock-input { height: 92px; padding: 14px 16px; resize: none; font-famil
 .finale { padding: clamp(70px, 9vw, 130px) clamp(16px, 5vw, 76px) 0; }
 .finale-card { position: relative; min-height: 66vh; display: grid; align-content: end; justify-items: start; gap: 16px; padding: clamp(28px, 5vw, 68px); border-radius: 30px; overflow: hidden; isolation: isolate; color: #f3efe7; }
 .finale-card .bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
-.finale-card .bg.sky { background: linear-gradient(170deg, #0f3fbf, #2a8cf0 70%, #42d6f3); }
 .finale-card::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(3, 7, 18, 0.05) 30%, rgba(3, 7, 18, 0.72)); }
 .finale-card .label { color: var(--gold-2); }
 .finale-card h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(56px, 9vw, 150px); line-height: 0.86; letter-spacing: -0.035em; }
@@ -306,8 +306,50 @@ textarea.lock-input { height: 92px; padding: 14px 16px; resize: none; font-famil
 .crack.split .crack-r { transition: transform 1s var(--ease-out), opacity 1s ease; transform: translateX(58%) rotate(2.5deg); opacity: 0.15; }
 .crack.split .crack-line { transition: opacity 0.25s; opacity: 0; }
 
+/* ---------- Looks: "Original" engraved vault door (default) · "Blue Archive" artwork ---------- */
+[data-look="original"] .gate-art { display: none; }
+.vault-art { position: absolute; inset: 0; z-index: -3; display: none; overflow: hidden; isolation: isolate;
+  background: radial-gradient(85vmax 85vmax at var(--vx, 72%) var(--vy, 46%), #1e2028 0%, #0f1116 42%, #050609 100%); }
+[data-look="original"] .vault-art { display: block; }
+.vault-art img, .vault-sweep { position: absolute; left: var(--vx, 72%); top: var(--vy, 46%); width: var(--vs, 1200px); max-width: none; height: auto; aspect-ratio: 1;
+  translate: calc(-50% + var(--px, 0px)) calc(-50% + var(--py, 0px)); will-change: rotate; }
+.vault-ring { animation: vault-turn 240s linear infinite; }
+.vault-core { animation: vault-turn 170s linear infinite reverse; }
+/* Light travelling over the engraving: color-dodge brightens the brass lines, barely the dark metal. */
+.vault-sweep { border-radius: 50%; mix-blend-mode: color-dodge; animation: vault-turn 18s linear infinite;
+  background: conic-gradient(transparent 0 270deg, rgba(255, 212, 138, 0.42) 336deg, transparent 360deg);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 34%, #000 52%); mask-image: radial-gradient(closest-side, transparent 34%, #000 52%); }
+.vault-glint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color-dodge; opacity: 0; transition: opacity 0.6s;
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 220, 156, 0.75), transparent 100%); }
+.vault-glint.on { opacity: 1; }
+@keyframes vault-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .vault-art img, .vault-sweep { animation: none; } }
+
+[data-look="original"] { --art: repeating-radial-gradient(circle at 70% 46%, rgba(201, 168, 106, 0.4) 0 1px, transparent 1.6px 13px), radial-gradient(120% 100% at 70% 46%, #2b2720, #121318 55%, #08090c); }
+[data-look="original"] .art-shade { background:
+    linear-gradient(180deg, rgba(5, 6, 9, 0.5) 0%, rgba(5, 6, 9, 0) 18%),
+    linear-gradient(0deg, rgba(5, 6, 9, 0.7) 0%, rgba(5, 6, 9, 0) 36%),
+    linear-gradient(90deg, rgba(5, 6, 9, 0.78) 0%, rgba(5, 6, 9, 0.5) 32%, rgba(5, 6, 9, 0) 58%); }
+[data-look="original"] .ceiling-scene::before { background: radial-gradient(80% 60% at 30% 60%, #3a2d15, transparent 70%), linear-gradient(180deg, #13100a, #09090b); }
+[data-look="original"] .finale-card { background: #0b0c10; }
+[data-look="original"] .finale-card .bg { object-position: 72% 46%; }
+[data-look="original"] .setup-aside { background: #0b0c10; }
+[data-look="original"] .setup-aside .bg { object-position: 70% 50%; }
+
+/* The two look buttons */
+.look-switch { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--line-2); font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.04em; }
+.look-switch button { height: 26px; padding: 0 10px; border-radius: 7px; color: var(--ink-2); white-space: nowrap; transition: background 0.2s, color 0.2s; }
+.look-switch button:hover { color: var(--ink); }
+.look-switch button[aria-pressed="true"] { background: var(--bg-3); color: var(--ink); }
+.lock .look-switch { border-color: rgba(243, 239, 231, 0.12); background: rgba(2, 4, 8, 0.4); }
+.lock .look-switch button { color: rgba(243, 239, 231, 0.55); }
+.lock .look-switch button:hover { color: #f3efe7; }
+.lock .look-switch button[aria-pressed="true"] { background: rgba(201, 168, 106, 0.18); color: #ead6a6; }
+.lock.auto .look-switch { display: none; }
+
 /* ---------- Small screens ---------- */
 @media (max-width: 960px) {
+  [data-look="original"] .art-shade { background: linear-gradient(180deg, rgba(5, 6, 9, 0.8) 0%, rgba(5, 6, 9, 0.6) 24%, rgba(5, 6, 9, 0) 46%), linear-gradient(0deg, rgba(5, 6, 9, 0.6) 0%, rgba(5, 6, 9, 0) 30%); }
   .topnav-links, .clock { display: none; }
   .topnav { justify-content: space-between; }
   .music-btn .music-title { display: none; }

@@ -10,6 +10,7 @@ import { KeepAlive, backgroundCapable } from '../ui/keepalive.js';
 import { scroller } from '../ui/smooth.js';
 import { forgetDevice, trustInfo } from '../vault/device.js';
 import { setAvatar } from '../front/landing.js';
+import { lookSwitch } from '../ui/look.js';
 import { renderHome } from './views/home.js';
 import { renderPhotos } from './views/photos.js';
 import { renderFiles } from './views/files.js';
@@ -107,6 +108,7 @@ class App {
       h('div', { class: 'side-brand' }, avatar(), h('div', null, h('span', { class: 'name' }, 'Nutcracker'), h('small', null, this.v.device.name))),
       h('button', { class: 'btn btn-primary side-up', type: 'button', html: `${icon('upload')}<span>Upload</span>`, onclick: (e) => this.uploadMenu(e.currentTarget) }),
       nav, this.sideTotal, this.sideStores,
+      lookSwitch('side-look'),
       h('div', { class: 'side-foot' },
         h('div', { class: 'who' }, h('b', null, this.v.settings.ownerName || 'Your vault'), this.lockInfo),
         h('button', { class: 'btn btn-ghost btn-icon btn-sm', type: 'button', title: 'Lock now', 'aria-label': 'Lock now', html: icon('lock'), onclick: () => this.lock({ manual: true }) })));

@@ -1,11 +1,12 @@
 // Offline shell for the installed app. Only this site's own files are cached — never your data,
 // never anything from Telegram, Google or a bucket (those requests aren't touched at all).
-const CACHE = 'nutcracker-shell-v13'; // bump whenever the site changes so installed apps refresh
+const CACHE = 'nutcracker-shell-v14'; // bump whenever the site changes so installed apps refresh
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'assets/css/base.css', 'assets/css/front.css', 'assets/css/app.css',
   'assets/js/boot-theme.js', 'assets/js/main.js',
   'assets/fonts/bodoni-moda-var.woff2', 'assets/fonts/bodoni-moda-var-italic.woff2', 'assets/fonts/geist-var.woff2', 'assets/fonts/geist-mono-var.woff2',
+  'assets/img/vault-ring.svg', 'assets/img/vault-core.svg', 'assets/img/vault-card.svg',
   'assets/img/landing.webp', 'assets/img/avatar.webp', 'assets/img/icon-192.png', 'assets/img/favicon.svg',
   'assets/vendor/argon2.umd.min.js',
 ];

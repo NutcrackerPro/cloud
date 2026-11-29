@@ -4,12 +4,14 @@ import { $, $$, h, LOCALE } from '../lib/util.js';
 import { tick, damp } from '../lib/ticker.js';
 import { music } from '../ui/music.js';
 import { scroller } from '../ui/smooth.js';
+import { getLook, setArchiveArt } from '../ui/look.js';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function initLanding(ctx) {
   const cfg = ctx.config || {};
   setupArt(cfg.landing || {});
+  setupVault();
   for (const img of $$('img[data-avatar]')) setAvatar(img, cfg.avatar);
   setupClock();
   splitWordmark();
@@ -27,19 +29,28 @@ function setupArt(cfg) {
   const sky = host.querySelector('.sky');
   const images = Array.isArray(cfg.images) && cfg.images.length ? cfg.images : ['assets/img/landing.webp'];
   const loaded = [];
-  images.forEach((src, i) => {
-    const img = new Image();
-    img.alt = '';
-    img.decoding = 'async';
-    if (i === 0) img.fetchPriority = 'high';
-    img.onload = () => {
-      loaded.push(img);
-      if (loaded.length === 1) { img.classList.add('on'); sky?.classList.remove('on'); useArt(src); }
-    };
-    img.onerror = () => img.remove();
-    img.src = src;
-    host.append(img);
-  });
+  setArchiveArt(images[0]);
+  // The Blue Archive pictures are only fetched once that look is chosen.
+  let started = false;
+  const load = () => {
+    if (started || getLook() !== 'archive') return;
+    started = true;
+    images.forEach((src, i) => {
+      const img = new Image();
+      img.alt = '';
+      img.decoding = 'async';
+      if (i === 0) img.fetchPriority = 'high';
+      img.onload = () => {
+        loaded.push(img);
+        if (loaded.length === 1) { img.classList.add('on'); sky?.classList.remove('on'); }
+      };
+      img.onerror = () => img.remove();
+      img.src = src;
+      host.append(img);
+    });
+  };
+  load();
+  addEventListener('nk:look', load);
   let idx = 0;
   setInterval(() => {
     if (loaded.length < 2 || document.hidden) return;
@@ -51,13 +62,43 @@ function setupArt(cfg) {
   if (credit && cfg.credit) credit.textContent = cfg.credit;
 }
 
-// Once the artwork loads, the encryption tiles, device screens and finale use it too.
-function useArt(src) {
-  window.__nkArt = src;
-  // Absolute URL: a relative url() inside a CSS variable resolves against the stylesheet that uses it.
-  document.documentElement.style.setProperty('--art', `url("${new URL(src, location.href).href}")`);
-  const card = $('.finale-card .bg.sky');
-  if (card) card.replaceWith(h('img', { class: 'bg', src, alt: '', loading: 'lazy', decoding: 'async' }));
+// Original look: the engraved door is centred on the dial around your picture, so its rings grow out
+// of it, and a light catches the engraving under the mouse.
+function setupVault() {
+  const layer = $('.art-layer');
+  const door = $('.door');
+  const login = $('.login');
+  if (!layer || !door || !login) return;
+  const place = () => {
+    if (scrollY > 4) return; // measure only at rest; the layers move while you scroll
+    const dial = login.querySelector('.dial');
+    const a = layer.getBoundingClientRect();
+    if (!a.width) return;
+    const d = dial?.getBoundingClientRect();
+    if (d?.width) {
+      layer.style.setProperty('--vx', `${Math.round(d.left + d.width / 2 - a.left)}px`);
+      layer.style.setProperty('--vy', `${Math.round(d.top + d.height / 2 - a.top)}px`);
+    }
+    const size = a.width < 700 ? a.width * 2.1 : Math.min(1500, Math.max(a.height * 1.45, 1000));
+    layer.style.setProperty('--vs', `${Math.round(size)}px`);
+  };
+  const soon = () => requestAnimationFrame(place);
+  new ResizeObserver(soon).observe(login);
+  new MutationObserver(soon).observe(login, { childList: true, subtree: true });
+  addEventListener('resize', soon);
+  addEventListener('nk:look', soon);
+  setTimeout(place, 1800); // after the card has finished rising into place
+  soon();
+
+  const glint = layer.querySelector('.vault-glint');
+  if (!glint || reduced() || !window.matchMedia('(pointer: fine)').matches) return;
+  door.addEventListener('pointermove', (e) => {
+    const r = layer.getBoundingClientRect();
+    glint.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`);
+    glint.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+    glint.classList.add('on');
+  }, { passive: true });
+  door.addEventListener('pointerleave', () => glint.classList.remove('on'), { passive: true });
 }
 
 export function setAvatar(img, src = 'assets/img/avatar.webp') {
@@ -133,7 +174,7 @@ function setupReveal() {
 
 function setupParallax() {
   const door = $('.door');
-  const art = $('.gate-art');
+  const art = $('.art-layer'); // both looks read --px/--py from here
   if (!door || !art || reduced() || window.matchMedia('(pointer: coarse)').matches) return;
   door.addEventListener('pointermove', (e) => {
     const x = e.clientX / innerWidth - 0.5;
@@ -176,8 +217,9 @@ function setupFx() {
   layer.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    ripples.push({ x, y, t: 0, max: 130 + Math.random() * 70, flat: 0.34, strong: true });
-    ripples.push({ x, y, t: -0.18, max: 74, flat: 0.34, strong: true });
+    const flat = getLook() === 'original' ? 1 : 0.34; // round on the vault door, flat on the water
+    ripples.push({ x, y, t: 0, max: 130 + Math.random() * 70, flat, strong: true });
+    ripples.push({ x, y, t: -0.18, max: 74, flat, strong: true });
   });
   let visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(layer);
@@ -186,9 +228,15 @@ function setupFx() {
   tick((dt, now) => {
     if (!visible || document.hidden || !w) return;
     ctx.clearRect(0, 0, w, ht);
+    const vault = getLook() === 'original';
+    const ink = vault ? '224,194,136' : '255,255,255';
     if (now > nextAmbient) {
-      ripples.push({ x: w * 0.525, y: ht * 0.34, t: 0, max: Math.min(w, 1100) * 0.42, flat: 0.13 });
-      nextAmbient = now + 2400 + Math.random() * 1800;
+      if (vault) {
+        const vx = parseFloat(layer.style.getPropertyValue('--vx')) || w * 0.72;
+        const vy = parseFloat(layer.style.getPropertyValue('--vy')) || ht * 0.46;
+        ripples.push({ x: vx, y: vy, t: 0, max: Math.max(w, ht) * 0.6, flat: 1 });
+      } else ripples.push({ x: w * 0.525, y: ht * 0.34, t: 0, max: Math.min(w, 1100) * 0.42, flat: 0.13 });
+      nextAmbient = now + (vault ? 4200 : 2400) + Math.random() * 1800;
     }
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
@@ -198,10 +246,11 @@ function setupFx() {
       const rad = rp.max * ease(rp.t);
       ctx.beginPath();
       ctx.ellipse(rp.x, rp.y, rad, rad * rp.flat, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255,255,255,${((1 - rp.t) * (rp.strong ? 0.75 : 0.3)).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(${ink},${((1 - rp.t) * (rp.strong ? 0.75 : vault ? 0.22 : 0.3)).toFixed(3)})`;
       ctx.lineWidth = rp.strong ? 1.5 : 1;
       ctx.stroke();
     }
+    if (vault) return; // bubbles belong to the water
     for (const b of bubbles) {
       b.y -= b.vy * dt;
       b.ph += 0.0011 * dt;
