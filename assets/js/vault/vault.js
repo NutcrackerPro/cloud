@@ -25,14 +25,14 @@ export const DEFAULT_SETTINGS = {
 };
 
 export function emptyCatalog(id) {
-  return { v: 1, vault: id, rev: 0, sid: null, updated: 0, files: {}, folders: {}, packs: {}, settings: {} };
+  return { v: 1, vault: id, rev: 0, sid: null, updated: 0, files: {}, folders: {}, packs: {}, albums: {}, settings: {} };
 }
 
 export function mergeCatalogs(a, b) {
   if (!a) return b;
   if (!b) return a;
-  const out = { ...a, files: { ...a.files }, folders: { ...a.folders }, packs: { ...a.packs } };
-  for (const kind of ['files', 'folders', 'packs']) {
+  const out = { ...a, files: { ...a.files }, folders: { ...a.folders }, packs: { ...a.packs }, albums: { ...(a.albums || {}) } };
+  for (const kind of ['files', 'folders', 'packs', 'albums']) {
     for (const [id, e] of Object.entries(b[kind] || {})) {
       const cur = out[kind][id];
       if (!cur || (e.updated || 0) > (cur.updated || 0)) out[kind][id] = e;
@@ -183,8 +183,13 @@ export class Vault extends Emitter {
     this.autoEmptyTrash();
   }
 
-  // Called on focus and on a timer, so a phone sees what the laptop just uploaded.
-  async refresh() {
+  // Called on focus and every few seconds, so a phone sees what the laptop just uploaded.
+  refresh() {
+    if (!this.refreshing) this.refreshing = this.doRefresh().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  async doRefresh() {
     const p = this.primary;
     if (!p?.ready) return false;
     if (p.peekAnchor) {
@@ -236,7 +241,16 @@ export class Vault extends Emitter {
     await store.writeAnchor(packAnchor({ ...meta, parts }), hint);
   }
 
-  save() {
+  // While files are uploading, the catalog is saved at most every `minSaveGap` ms (set by Transfers):
+  // each save is a Telegram message, and Telegram allows only ~20 a minute per channel, so saving after
+  // every photo would slow the upload itself. Other devices still see new files within seconds of a save.
+  save({ force = false } = {}) {
+    const gap = this.minSaveGap || 0;
+    if (!force && gap && this.lastSaved && Date.now() - this.lastSaved < gap) {
+      if (!this.gapTimer) this.gapTimer = setTimeout(() => { this.gapTimer = null; this.save().catch((e) => this.emit('save-error', e)); }, gap - (Date.now() - this.lastSaved));
+      return this.saving || Promise.resolve();
+    }
+    clearTimeout(this.gapTimer); this.gapTimer = null;
     if (this.saving) { this.saveAgain = true; return this.saving; }
     this.saving = (async () => {
       try {
@@ -249,6 +263,7 @@ export class Vault extends Emitter {
           const now = Date.now();
           for (const [id, f] of Object.entries(this.catalog.files)) if (f.purged && now - f.purged > TOMBSTONE_TTL) delete this.catalog.files[id];
           for (const [id, f] of Object.entries(this.catalog.folders)) if (f.purged && now - f.purged > TOMBSTONE_TTL) delete this.catalog.folders[id];
+          for (const [id, a] of Object.entries(this.catalog.albums || {})) if (a.purged && now - a.purged > TOMBSTONE_TTL) delete this.catalog.albums[id];
           this.catalog.rev = (this.catalog.rev || 0) + 1;
           this.catalog.sid = uid(6);
           this.catalog.updated = now;
@@ -401,6 +416,44 @@ export class Vault extends Emitter {
   }
 
   renameFile(id, name) { this.patchFile(id, { name }); this.changed(); }
+
+  /* ---------- albums ----------
+     Like a phone's photo albums: All Photos always shows everything, and an album is a named group.
+     A file can be in several albums (file.albums = [ids]); deleting an album never deletes its files. */
+
+  album(id) { const a = this.catalog.albums?.[id]; return a && !a.purged ? a : null; }
+  allAlbums() { return Object.values(this.catalog.albums || {}).filter((a) => !a.purged).sort((x, y) => (y.touched || y.created || 0) - (x.touched || x.created || 0)); }
+  albumFiles(id) { return this.liveFiles().filter((f) => f.albums?.includes(id)); }
+  createAlbum(name) {
+    const id = uid(10);
+    const now = Date.now();
+    (this.catalog.albums ||= {})[id] = { id, name: String(name || '').trim() || 'Untitled album', created: now, touched: now, updated: now };
+    this.changed();
+    return id;
+  }
+  renameAlbum(id, name) { const a = this.album(id); if (a && String(name || '').trim()) { a.name = String(name).trim(); a.updated = Date.now(); this.changed(); } }
+  deleteAlbum(id) {
+    const now = Date.now();
+    for (const f of this.allFiles()) if (f.albums?.includes(id)) this.patchFile(f.id, { albums: f.albums.filter((x) => x !== id) });
+    this.catalog.albums[id] = { id, purged: now, updated: now };
+    this.changed();
+  }
+  addToAlbum(ids, albumId) {
+    const a = this.album(albumId);
+    if (!a) return 0;
+    let n = 0;
+    for (const id of ids) {
+      const f = this.file(id);
+      if (f && !f.albums?.includes(albumId)) { this.patchFile(id, { albums: [...(f.albums || []), albumId] }); n++; }
+    }
+    a.touched = a.updated = Date.now();
+    this.changed();
+    return n;
+  }
+  removeFromAlbum(ids, albumId) {
+    for (const id of ids) { const f = this.file(id); if (f?.albums?.includes(albumId)) this.patchFile(id, { albums: f.albums.filter((x) => x !== albumId) }); }
+    this.changed();
+  }
   renameFolder(id, name) { const f = this.folder(id); if (f) { f.name = name; f.updated = Date.now(); this.changed(); } }
   moveFiles(ids, folder) { for (const id of ids) this.patchFile(id, { folder: folder || null }); this.changed(); }
   moveFolder(id, parent) {

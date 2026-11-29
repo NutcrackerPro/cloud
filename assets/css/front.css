@@ -310,7 +310,7 @@ textarea.lock-input { height: 92px; padding: 14px 16px; resize: none; font-famil
   .masthead { top: 88px; max-width: calc(100vw - 32px); }
   .gate-word { font-size: clamp(60px, 17vw, 120px); }
   .masthead .sub { display: none; }
-  .login { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); right: 50%; transform: translate3d(50%, calc(var(--p, 0) * 12vh), 0); }
+  .login { top: auto; bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--kb, 0px)); right: 50%; transform: translate3d(50%, calc(var(--p, 0) * 12vh), 0); transition: bottom 0.25s var(--ease-out); }
   .lock { padding: 22px 18px 16px; gap: 10px; }
   .dial { width: 118px; height: 118px; }
   .lock-avatar { width: 78px; height: 78px; }

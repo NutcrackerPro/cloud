@@ -104,7 +104,7 @@ export function openViewer(app, list, startId) {
     if (index !== i) return;
     const placeholder = thumbUrl ? h('img', { class: 'blur', src: thumbUrl, alt: '' }) : null;
     const barEl = h('div', { class: 'bar' }, h('i'));
-    const label = h('span', null, 'Decrypting');
+    const label = h('span', null, 'Opening');
     const loader = h('div', { class: 'viewer-load' }, label, barEl);
     if (placeholder) stage.prepend(placeholder);
     stage.append(loader);
@@ -116,7 +116,7 @@ export function openViewer(app, list, startId) {
     try {
       const blob = await app.t.read(f.id, {
         signal: ctrl.signal,
-        onProgress: (d) => { got += d; barEl.firstChild.style.width = `${Math.min(100, (got / total) * 100).toFixed(1)}%`; label.textContent = `Decrypting · ${formatBytes(got)} of ${formatBytes(total)}`; },
+        onProgress: (d) => { got += d; barEl.firstChild.style.width = `${Math.min(100, (got / total) * 100).toFixed(1)}%`; label.textContent = `Downloading from Telegram · ${formatBytes(got)} of ${formatBytes(total)}`; },
       });
       if (index !== i) return;
       url = URL.createObjectURL(blob);

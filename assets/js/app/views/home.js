@@ -38,7 +38,7 @@ export function banners(app) {
   if (v.saveError && v.dirty) {
     out.push(h('div', { class: 'banner bad' }, h('span', { html: icon('warning') }),
       h('span', null, `Recent changes are waiting on this device: ${v.saveError.message}`),
-      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => v.save().then(() => app.render()).catch((e) => toast(e.message, { tone: 'bad' })) }, 'Retry')));
+      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => v.save({ force: true }).then(() => app.render()).catch((e) => toast(e.message, { tone: 'bad' })) }, 'Retry')));
   }
   const pub = app.ctx.published;
   if (pub && pub.id === v.id && pub.rev < v.header.rev) {

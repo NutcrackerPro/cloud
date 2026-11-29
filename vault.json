@@ -2,9 +2,9 @@
   "format": "nutcracker-vault",
   "v": 1,
   "id": "OHOOSDSWkK53s1Y3oJyhhA",
-  "rev": 3,
+  "rev": 4,
   "created": 1795866993529,
-  "updated": 1795867659732,
+  "updated": 1795930101417,
   "kdf": {
     "alg": "argon2id",
     "salt": "xbtsmIiDF1RNU60sMEgCvA==",
@@ -17,7 +17,7 @@
     "recovery": "d3WbpgIeNK3DXrvAHlQEyBpy7S5iiSQ5Kyt7g6wyQCyeOWP8dWKDxeag9TNQNQww5vIdzwStAHf6Gq6P",
     "google": "+843bTk3TkgrHRJCs79WmEs+xuegtNF9DLbm5X8G6bHZAC35Ent8G3dbmqc1mXJcapkh7/OJeC6yNwPj"
   },
-  "boot": "flkuFMcMecIib+o20rycm4HbSF8oCqU/1kZZMMMHI7hJT34MWV8XxBtURDYnCEjFmBmdRk+DOvaRjhXnZPFBYXSiCyg4+db4J/NoT8XBoWC2BM8Xb4UetsphsOSY7dKtuOfktVkBoL1UEAWUZG3NFh651d5+hAL/KGM2ZlFQXyxU9DMaVdxUvO6+pBU1RTbF69tj/ykn5Q8cQOSF0HzbqvVtfvrGYnZYNlmphRo1PNi7gpwBRQrgC73YFKKjtw6ZcUfcT+0OKeTtK/IjUgdH1JuJrrsyvjIQrWkxCuogXgsmYm7uEcJuc2ONpbRMoyOF3OVWD29xADUlXbiBdAE93JCOz6NaekO40NKFUp1OCqAb175EFYFiag==",
+  "boot": "1OBxjNnpEb8cnil4Pelk6GAAjMeplbY/kraA9hSH00fQcVzcIcAETMpXrSm6eADhzQB/y5GB4qsCWzcyHeBvtC0iwkEWHVeaLYBj115cg88UlkiiCxfV1w2jvb/oL1nV2TWQF4n84TYYI33FglPuIzxoEOL3QalsAYza3ynTec08Goefy/SjXRetGtUxmkRdu9mDLDX2PSBSEFT2VIM8o8xPUCD7WHR5U06KmevfgT+EiKOjngzHRA71iu0K3nH1vqhDi5RxBgNg//EMdJx6WHLaifA9vxBj9tZ6sJsZa7gPViCaoxzeYwr/f5n1t2rX+0F8sPTUMFF5s8P0wPCAZR5wa1MAbWzTmHOvK6fWgu84g0Psf+O8zGonhX4MxD18ZrGM63z0VvUbrmAMagEZFj1yxtofNcrvXBfnxgiHG1J8KXJpquGoLQFL+g==",
   "login": "username",
-  "mac": "jWkK4o9I692+uMpEwuc02QzxPnljBDe0eaK8/CfYSao="
+  "mac": "zrvg+AvFaXivY7Qp61Jcj5bfiRf+UcTlGYvNFuYYfpY="
 }

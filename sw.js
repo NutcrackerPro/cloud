@@ -1,6 +1,6 @@
 // Offline shell for the installed app. Only this site's own files are cached — never your data,
 // never anything from Telegram, Google or a bucket (those requests aren't touched at all).
-const CACHE = 'nutcracker-shell-v10'; // bump whenever the site changes so installed apps refresh
+const CACHE = 'nutcracker-shell-v11'; // bump whenever the site changes so installed apps refresh
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'assets/css/base.css', 'assets/css/front.css', 'assets/css/app.css',
@@ -11,7 +11,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' — GitHub Pages lets browsers keep files for 10 minutes; a new version must not pick up old copies.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -36,7 +37,8 @@ self.addEventListener('fetch', (e) => {
   // Everything else: serve from cache instantly, refresh it in the background.
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(req);
-    const fresh = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
+    // 'no-cache' = check with the server (cheap when unchanged), so updates aren't stuck behind the browser cache.
+    const fresh = fetch(req.url, { cache: 'no-cache' }).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
     return hit || fresh;
   }));
 });

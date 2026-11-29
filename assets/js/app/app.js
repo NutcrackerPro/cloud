@@ -6,6 +6,7 @@ import { applyTheme, saveLocalTheme } from '../ui/theme.js';
 import { Transfers } from '../vault/transfer.js';
 import { playDone } from '../ui/sfx.js';
 import { music } from '../ui/music.js';
+import { KeepAlive, backgroundCapable } from '../ui/keepalive.js';
 import { scroller } from '../ui/smooth.js';
 import { forgetDevice, trustInfo } from '../vault/device.js';
 import { setAvatar } from '../front/landing.js';
@@ -14,6 +15,7 @@ import { renderPhotos } from './views/photos.js';
 import { renderFiles } from './views/files.js';
 import { renderTrash } from './views/trash.js';
 import { renderSettings } from './views/settings.js';
+import { renderAlbum, askAlbumForBatch, addSelectionToAlbum } from './views/albums.js';
 import { openViewer } from './viewer.js';
 
 export async function mountApp(vault, ctx) {
@@ -34,6 +36,7 @@ const NAV = [
 
 function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (parts[0] === 'album' && parts[1]) return { name: 'album', arg: parts[1] };
   const name = NAV.some((n) => n.id === parts[0]) ? parts[0] : 'home';
   return { name, arg: parts[1] || null };
 }
@@ -43,6 +46,7 @@ class App {
     this.v = vault;
     this.ctx = ctx;
     this.t = new Transfers(vault);
+    this.keepAlive = new KeepAlive(this.t);
     this.route = parseRoute();
     this.selection = new Set();
     this.selecting = false;
@@ -197,7 +201,14 @@ class App {
       this.checkIdle(this.hiddenAt);
       this.sync();
     });
-    this.syncTimer = setInterval(() => { if (!document.hidden) this.sync(); }, 45000);
+    // Live sync: while the app is open, check every few seconds whether another device saved something.
+    // It's one tiny request; the catalog itself only downloads when it actually changed.
+    const loop = () => {
+      clearTimeout(this.syncTimer);
+      const idle = Date.now() - this.lastActivity > 120000;
+      this.syncTimer = setTimeout(async () => { if (!document.hidden) await this.sync(); loop(); }, document.hidden ? 30000 : idle ? 15000 : 5000);
+    };
+    loop();
     addEventListener('beforeunload', (e) => {
       if (this.t.active.length || this.v.dirty || this.v.saving) { e.preventDefault(); e.returnValue = ''; }
     });
@@ -205,7 +216,16 @@ class App {
   }
 
   async sync() {
-    try { if (await this.v.refresh()) this.scheduleRender(); } catch {}
+    if (this.syncing || this.v.saving) return;
+    this.syncing = true;
+    try {
+      const before = new Set(Object.keys(this.v.catalog.files));
+      if (await this.v.refresh()) {
+        this.scheduleRender();
+        const fresh = this.v.liveFiles().filter((f) => !before.has(f.id));
+        if (fresh.length) toast(`${fmtNum(fresh.length)} new ${fresh.length === 1 ? 'item' : 'items'} from your other device.`, { action: 'Show', onAction: () => { location.hash = '#/photos'; } });
+      }
+    } catch {} finally { this.syncing = false; }
   }
 
   checkIdle(since) {
@@ -218,7 +238,8 @@ class App {
   async lock({ manual }) {
     if (manual && this.t.active.length && !(await confirmDialog({ title: 'Lock while files are moving?', message: 'Uploads and downloads in progress will stop.', confirm: 'Lock anyway', danger: true }))) return;
     if (manual) await forgetDevice(this.v.id);
-    try { if (this.v.dirty) await Promise.race([this.v.save(), new Promise((r) => setTimeout(r, 6000))]); } catch {}
+    try { if (this.v.dirty) await Promise.race([this.v.save({ force: true }), new Promise((r) => setTimeout(r, 6000))]); } catch {}
+    this.keepAlive.stop();
     this.v.close();
     location.replace(location.pathname);
   }
@@ -234,11 +255,13 @@ class App {
   render() {
     clearTimeout(this.renderTimer);
     const { name, arg } = this.route;
-    for (const [id, a] of this.navLinks) a.setAttribute('aria-current', id === name && !this.query ? 'page' : 'false');
-    for (const a of this.tabbar.children) a.setAttribute('aria-current', a.dataset.id === name || (name === 'starred' && a.dataset.id === 'files') || (name === 'trash' && a.dataset.id === 'files') ? 'page' : 'false');
+    const navName = name === 'album' ? 'photos' : name;
+    for (const [id, a] of this.navLinks) a.setAttribute('aria-current', id === navName && !this.query ? 'page' : 'false');
+    for (const a of this.tabbar.children) a.setAttribute('aria-current', a.dataset.id === navName || (name === 'starred' && a.dataset.id === 'files') || (name === 'trash' && a.dataset.id === 'files') ? 'page' : 'false');
     let view;
     if (this.query) view = renderFiles(this, { query: this.query });
     else if (name === 'photos') view = renderPhotos(this);
+    else if (name === 'album') view = renderAlbum(this, arg);
     else if (name === 'files') view = renderFiles(this, { folder: arg });
     else if (name === 'starred') view = renderFiles(this, { starred: true });
     else if (name === 'trash') view = renderTrash(this);
@@ -248,7 +271,7 @@ class App {
     this.viewEl.classList.toggle('selecting', this.selecting);
     this.renderSide();
     this.renderSelbar();
-    document.title = `${this.query ? 'Search' : NAV.find((n) => n.id === name)?.label || 'Home'} · Nutcracker`;
+    document.title = `${this.query ? 'Search' : name === 'album' ? this.v.album(arg)?.name || 'Album' : NAV.find((n) => n.id === name)?.label || 'Home'} · Nutcracker`;
   }
 
   renderSide() {
@@ -292,11 +315,17 @@ class App {
   upload(items, { folder } = {}) {
     if (!this.v.primary?.ready) { toast(`${this.v.primary?.label || 'Storage'} isn’t connected — check Settings → Storage.`, { tone: 'bad' }); return; }
     const dest = folder !== undefined ? folder : this.currentFolder();
-    const { queued, skipped } = this.t.upload(items, { folder: dest });
+    // On an album's page, uploads go straight into that album; elsewhere, ask once the upload has started.
+    const albumHere = this.route.name === 'album' && this.v.album(this.route.arg) ? this.route.arg : null;
+    const batch = this.t.upload(items, { folder: dest, albums: albumHere ? [albumHere] : null });
+    const { queued, skipped } = batch;
     this.batchUploads = (this.batchUploads || 0) + queued;
-    if (skipped) toast(`Skipped ${skipped} ${skipped === 1 ? 'file' : 'files'} already in this folder.`);
+    if (albumHere && batch.existing.length) this.v.addToAlbum(batch.existing, albumHere);
+    if (skipped) toast(`Skipped ${skipped} ${skipped === 1 ? 'file' : 'files'} already in ${albumHere ? 'your vault' : 'this folder'}.`);
     this.trayCollapsed = false;
     this.renderTray();
+    this.keepAlive?.update();
+    if (!albumHere && batch.jobs.length + batch.existing.length) askAlbumForBatch(this, batch);
   }
 
   onJob(job) {
@@ -333,7 +362,10 @@ class App {
       speedTxt ? h('span', { class: 'speed' }, speedTxt) : null,
       !active.length ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: (e) => { e.stopPropagation(); this.t.clearFinished(); } }, 'Clear') : null,
       h('button', { class: 'btn btn-ghost btn-icon btn-sm', type: 'button', 'aria-label': this.trayCollapsed ? 'Expand' : 'Collapse', html: icon('chevron-down'), style: this.trayCollapsed ? 'transform:rotate(180deg)' : '' }));
-    const body = h('div', { class: 'tray-body' }, ...jobs.slice(0, 60).map((j) => this.jobRow(j)));
+    const bg = backgroundCapable && active.length ? h('label', { class: 'tray-bg' },
+      h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: this.keepAlive.enabled, onchange: (e) => this.keepAlive.setEnabled(e.target.checked) })),
+      h('span', null, h('b', null, 'Keep going when I leave the app'), h('small', null, this.keepAlive.enabled ? 'Progress shows on your lock screen. Pauses other music while it works.' : 'Off: transfers pause when you switch apps or lock the phone.'))) : null;
+    const body = h('div', { class: 'tray-body' }, bg, ...jobs.slice(0, 60).map((j) => this.jobRow(j)));
     this.trayEl.className = `tray${this.trayCollapsed ? ' collapsed' : ''}`;
     this.trayEl.replaceChildren(h('div', { class: 'tray-total' }, h('i', { style: `width:${total ? Math.min(100, (done / total) * 100).toFixed(1) : active.length ? 0 : 100}%` })), head, body);
     this.trayEl.hidden = false;
@@ -396,6 +428,13 @@ class App {
     const ids = [...this.selection];
     const inTrash = this.route.name === 'trash';
     const btn = (label, ic, fn, cls = '') => h('button', { class: `btn btn-sm ${cls}`, type: 'button', html: `${icon(ic)}<span>${label}</span>`, onclick: fn });
+    const onScreen = [...new Set([...this.viewEl.querySelectorAll('[data-id]')].map((el) => el.dataset.id))];
+    const selectAll = onScreen.some((id) => !this.selection.has(id)) ? [btn('Select all', 'check', () => {
+      onScreen.forEach((id) => this.selection.add(id));
+      this.selecting = true;
+      this.syncSelectionMarks();
+      this.renderSelbar();
+    })] : [];
     const items = inTrash
       ? [btn('Restore', 'restore', () => { this.v.restore(ids.filter((id) => this.v.file(id))); ids.filter((id) => this.v.folder(id)).forEach((id) => this.v.restoreFolder(id)); this.clearSelection(); toast(`Restored ${n} ${n === 1 ? 'item' : 'items'}.`); }),
         btn('Delete forever', 'trash', async () => {
@@ -404,9 +443,16 @@ class App {
         })]
       : [btn('Download', 'download', () => { ids.forEach((id) => this.v.file(id) && this.t.download(id)); this.clearSelection(); }),
         btn('Star', 'star', () => { this.v.star(ids.filter((id) => this.v.file(id)), true); this.clearSelection(); toast('Starred.'); }),
-        btn('Move', 'move', async () => { const { moveDialog } = await import('./dialogs.js'); moveDialog(this, ids); }),
+        btn('Album', 'stack', () => addSelectionToAlbum(this, ids)),
+        ...(this.route.name === 'album' ? [btn('Remove', 'x', () => {
+          const albumId = this.route.arg;
+          const files = ids.filter((id) => this.v.file(id));
+          this.v.removeFromAlbum(files, albumId);
+          this.clearSelection();
+          toast(`Removed ${files.length} from this album. ${files.length === 1 ? 'It’s' : 'They’re'} still in All Photos.`, { action: 'Undo', onAction: () => this.v.addToAlbum(files, albumId) });
+        })] : [btn('Move', 'move', async () => { const { moveDialog } = await import('./dialogs.js'); moveDialog(this, ids); })]),
         btn('Trash', 'trash', () => { this.trashItems(ids); this.clearSelection(); })];
-    this.selbarEl.replaceChildren(h('span', null, `${fmtNum(n)} selected`), ...items,
+    this.selbarEl.replaceChildren(h('span', null, `${fmtNum(n)} selected`), ...selectAll, ...items,
       h('button', { class: 'btn btn-icon btn-sm', type: 'button', 'aria-label': 'Clear selection', html: icon('x'), onclick: () => this.clearSelection() }));
     this.selbarEl.hidden = false;
   }

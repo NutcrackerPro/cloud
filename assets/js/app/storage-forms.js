@@ -154,7 +154,7 @@ function telegramForm(ctx, existing, opts = {}) {
       if (!chat.value.trim()) throw new Error('Connect your channel first.');
       if (verified !== `${token.value.trim()}|${chat.value.trim()}`) await verify();
       const more = await checkExtra();
-      return { id: existing?.id || `tg-${uid(4)}`, kind: 'telegram', label: 'Telegram', api: apiBase(), chat: chat.value.trim(), bots: [token.value.trim(), ...more] };
+      return { id: existing?.id || `tg-${uid(4)}`, kind: 'telegram', label: 'Telegram', api: apiBase(), chat: chat.value.trim(), bots: [token.value.trim(), ...more], ...(existing?.relay ? { relay: existing.relay } : {}) };
     },
   };
 }

@@ -4,14 +4,61 @@
 // (several pieces and several files at once), so throughput is limited by the connection and the
 // storage provider — not by this code. Downloads fetch pieces ahead in parallel and stitch them in order.
 
-import { Emitter, Pool, te, uid, b64, unb64, randomBytes, guessMime, kindOf } from '../lib/util.js';
+import { Emitter, Pool, te, uid, b64, unb64, randomBytes, guessMime, kindOf, debounce } from '../lib/util.js';
 import { aesKey, encryptChunk, decryptChunk } from '../crypto/core.js';
+import { idbGet, idbSet, idbDel } from '../lib/idb.js';
 import { describeMedia } from './media.js';
 
 const MOBILE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 const CHUNK = (MOBILE ? 8 : 16) * 1024 * 1024;
 const MAX_PARALLEL = MOBILE ? 6 : 12;
 const abortError = () => new DOMException('Cancelled', 'AbortError');
+const SAVE_GAP_BUSY = 12000; // while uploading, save the catalog at most every 12 s (see Vault.save)
+
+// A device-local copy of the ENCRYPTED pieces of everything uploaded or opened on this device, so it
+// opens instantly next time (no download from Telegram; unsealing takes milliseconds). The copies are
+// still sealed with each file's key, so they're no easier to read than what's on Telegram.
+const PIECE_CACHE_MAX = (MOBILE ? 600 : 2000) * 1024 * 1024; // oldest pieces are dropped beyond this
+const PIECE_CACHE_FILE_MAX = 80 * 1024 * 1024; // keep files up to 80 MB (photos, songs, short videos)
+class PieceCache {
+  constructor() {
+    this.index = null;
+    this.flush = debounce(() => { idbSet('pieceIndex', this.index, 'kv').catch(() => {}); }, 1500);
+  }
+  async load() {
+    if (!this.index) this.index = (await idbGet('pieceIndex', 'kv').catch(() => null)) || {};
+    return this.index;
+  }
+  async get(fileId, i) {
+    const idx = await this.load();
+    const k = `p:${fileId}:${i}`;
+    if (!idx[k]) return null;
+    const bytes = await idbGet(k, 'cache').catch(() => null);
+    if (!bytes) { delete idx[k]; this.flush(); return null; }
+    idx[k].t = Date.now();
+    this.flush();
+    return bytes;
+  }
+  async put(fileId, i, bytes) {
+    const idx = await this.load();
+    const k = `p:${fileId}:${i}`;
+    try { await idbSet(k, bytes, 'cache'); } catch { return; }
+    idx[k] = { b: bytes.length, t: Date.now() };
+    let total = 0;
+    for (const e of Object.values(idx)) total += e.b;
+    if (total > PIECE_CACHE_MAX) {
+      for (const [old, e] of Object.entries(idx).sort((a, b) => a[1].t - b[1].t)) {
+        if (total <= PIECE_CACHE_MAX * 0.85) break;
+        if (old === k) continue;
+        delete idx[old];
+        total -= e.b;
+        idbDel(old, 'cache').catch(() => {});
+      }
+    }
+    this.flush();
+  }
+}
+const pieceCache = new PieceCache();
 
 class Meter {
   constructor() { this.samples = []; }
@@ -76,6 +123,7 @@ export class Transfers extends Emitter {
   }
 
   pump() {
+    if (this.active.length) this.v.minSaveGap = SAVE_GAP_BUSY;
     while (this.running < this.maxFiles) {
       const job = [...this.jobs].reverse().find((j) => j.state === 'queued');
       if (!job) break;
@@ -93,7 +141,7 @@ export class Transfers extends Emitter {
           this.running--;
           this.notify();
           this.emit('job', job);
-          if (!this.active.length) { this.v.flushThumbs().then(() => this.v.save()).catch(() => {}); this.emit('idle'); }
+          if (!this.active.length) { this.v.minSaveGap = 0; this.v.flushThumbs().then(() => this.v.save({ force: true })).catch(() => {}); this.emit('idle'); }
           this.pump();
         });
     }
@@ -112,21 +160,26 @@ export class Transfers extends Emitter {
 
   /* ---------- upload ---------- */
 
-  upload(items, { folder = null } = {}) {
+  // Returns the new jobs and the ids of files that were already in the vault (so a batch can still be
+  // put in an album). `albums` is applied to each file as its upload finishes; it can be set later on the job.
+  upload(items, { folder = null, albums = null } = {}) {
     let queued = 0, skipped = 0;
+    const jobs = [], existing = [];
     for (const item of items) {
       const file = item.file || item;
       const rel = item.path || file.webkitRelativePath || '';
       const segments = rel.split('/').slice(0, -1);
       const dest = segments.length ? this.v.ensureFolderPath(segments, folder) : folder;
       const fp = `${file.name}|${file.size}|${file.lastModified || 0}`;
-      if (this.v.findDuplicate(fp, dest)) { skipped++; continue; }
-      if (this.active.some((j) => j.kind === 'up' && j.fp === fp && j.folder === dest)) { skipped++; continue; }
-      this.makeJob('up', { file, name: file.name, size: file.size, folder: dest, fp });
+      const dup = this.v.findDuplicate(fp, dest);
+      if (dup) { skipped++; existing.push(dup.id); continue; }
+      const running = this.active.find((j) => j.kind === 'up' && j.fp === fp && j.folder === dest);
+      if (running) { skipped++; jobs.push(running); continue; }
+      jobs.push(this.makeJob('up', { file, name: file.name, size: file.size, folder: dest, fp, albums: albums ? [...albums] : null }));
       queued++;
     }
     this.pump();
-    return { queued, skipped };
+    return { queued, skipped, jobs, existing };
   }
 
   async runUpload(job) {
@@ -166,6 +219,7 @@ export class Transfers extends Emitter {
         const end = Math.min(size, start + cs);
         const plain = new Uint8Array(await file.slice(start, end).arrayBuffer());
         const ct = await encryptChunk(aes, np, i, i === n - 1, plain, aad);
+        if (size <= PIECE_CACHE_FILE_MAX) pieceCache.put(fileId, i, ct).catch(() => {}); // opens instantly here afterwards
         const refs = {};
         let mirrorSent = 0;
         const [p, mr] = await Promise.allSettled([
@@ -197,6 +251,7 @@ export class Transfers extends Emitter {
       w: meta?.w || undefined, h: meta?.h || undefined, dur: meta?.dur || undefined,
       key: b64(key), np: b64(np), cs, chunks, fp: job.fp,
       needsMirror: (wantMirror && (!mirror || mirrorFailed)) || undefined,
+      albums: job.albums?.filter((a) => v.album(a)).length ? job.albums.filter((a) => v.album(a)) : undefined,
     };
     if (meta?.thumb) v.queueThumb(fileId, meta.thumb);
     v.addFile(entry);
@@ -215,13 +270,17 @@ export class Transfers extends Emitter {
   /* ---------- download ---------- */
 
   async fetchChunk(f, i, { signal, onProgress }) {
+    const cached = await pieceCache.get(f.id, i).catch(() => null);
+    if (cached) { onProgress(cached.length); return cached; }
     const refs = f.chunks[i];
     let lastErr = null;
     for (const s of this.v.replicaOrder(refs)) {
       if (!s.ready) { lastErr = lastErr || new Error(`${s.label} isn’t connected.`); continue; }
       let got = 0;
       try {
-        return await this.pool(s, 'down').run(() => s.get(refs[s.id], { signal, onProgress: (d) => { got += d; onProgress(d); } }));
+        const bytes = await this.pool(s, 'down').run(() => s.get(refs[s.id], { signal, onProgress: (d) => { got += d; onProgress(d); } }));
+        if (f.size <= PIECE_CACHE_FILE_MAX) pieceCache.put(f.id, i, bytes).catch(() => {});
+        return bytes;
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
         if (got) onProgress(-got);

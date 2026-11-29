@@ -323,3 +323,42 @@
   .tabbar a[aria-current="page"] { color: var(--gold); }
   .viewer-nav { display: none; }
 }
+
+/* ---------- Albums ---------- */
+.albums { margin-bottom: 30px; }
+.album-shelf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, 168px); gap: 14px; overflow-x: auto; padding: 2px 2px 10px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.album-card { display: grid; gap: 6px; text-decoration: none; color: inherit; scroll-snap-align: start; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; }
+.album-card strong { font-size: 14px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.album-card small { color: var(--ink-3); font: 400 11.5px var(--font-mono); }
+.album-cover, .album-thumb { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--bg-3); border: 1px solid var(--line); color: var(--ink-3); }
+.album-cover { aspect-ratio: 1; border-radius: var(--r-lg); transition: transform 0.35s var(--ease-out), box-shadow 0.35s; }
+.album-cover img, .album-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.album-cover .i { width: 30px; height: 30px; }
+.album-card:hover .album-cover, .album-card:focus-visible .album-cover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.album-card-new .album-cover { background: transparent; border: 1.5px dashed var(--line-2); color: var(--ink-2); }
+.all-head { margin-top: 4px; }
+
+.album-dlg .dlg-body { display: grid; gap: 16px; }
+.album-pick { display: grid; gap: 6px; max-height: min(46vh, 360px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.album-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-sunk); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.album-row:hover, .album-row:focus-visible { background: var(--bg-3); border-color: var(--line-2); outline: none; }
+.album-thumb { flex: none; width: 48px; height: 48px; border-radius: 10px; }
+.album-thumb .i { width: 20px; height: 20px; }
+.album-row-text { display: grid; gap: 2px; min-width: 0; }
+.album-row-text strong { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.album-row-text small { color: var(--ink-3); font: 400 11.5px var(--font-mono); }
+.album-row-go { margin-left: auto; color: var(--ink-3); }
+.album-row-go .i { width: 16px; height: 16px; }
+.album-new { display: grid; gap: 8px; }
+.album-new-row { display: flex; gap: 8px; }
+.album-new-row .input { flex: 1; min-width: 0; }
+
+@media (max-width: 720px) {
+  .album-shelf { grid-auto-columns: 42vw; gap: 12px; }
+}
+
+/* Background transfers toggle (phones) */
+.tray-bg { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; margin: 0 0 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.tray-bg .switch { flex: none; margin-top: 2px; }
+.tray-bg b { display: block; font-size: 13px; font-weight: 600; }
+.tray-bg small { display: block; color: var(--ink-3); font-size: 11.5px; line-height: 1.35; margin-top: 2px; }

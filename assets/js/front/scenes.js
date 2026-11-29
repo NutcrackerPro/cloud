@@ -21,6 +21,20 @@ export function initScenes() {
   measure();
   addEventListener('resize', measure);
   addEventListener('load', measure);
+
+  // Keep the lock card above the on-screen keyboard (iPhone/Android): --kb is how much of the
+  // screen the keyboard covers.
+  const vv = window.visualViewport;
+  if (vv) {
+    const root = document.documentElement;
+    const onViewport = () => {
+      const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+      root.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`);
+    };
+    vv.addEventListener('resize', onViewport);
+    vv.addEventListener('scroll', onViewport);
+    onViewport();
+  }
   document.fonts?.ready.then(measure);
 
   if (reduced) {
@@ -30,11 +44,19 @@ export function initScenes() {
 
   const front = document.getElementById('front');
   const nav = $('.topnav');
+  // While you're typing in the lock card, hold the door still: on phones the keyboard scrolls the
+  // page, which would otherwise fade the card away mid-password.
+  const typing = () => {
+    const a = document.activeElement;
+    return Boolean(a && a.closest?.('.login') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  };
   tick(() => {
     if (front.hidden) return;
     const y = scrollY;
     const vh = innerHeight;
+    const hold = typing();
     for (const s of scenes) {
+      if (hold && s.kind === 'door') continue;
       if (y + vh < s.top - vh || y > s.top + s.h + vh) continue;
       const p = clamp01((y - s.top) / Math.max(1, s.h - vh));
       if (Math.abs(p - s.p) < 0.0002) continue;

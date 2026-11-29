@@ -20,6 +20,11 @@ export default {
     credit: '', // e.g. 'Artwork by @artist'
   },
 
+  // Telegram doesn't let web pages download files, so downloads go through a small relay
+  // (relay/worker.js, a free Cloudflare Worker that only sees encrypted pieces). The relay address is
+  // kept privately inside the vault; set it here only if you don't mind it being public.
+  telegramRelay: '',
+
   // Optional: publish your encrypted vault file at this path so any browser can open the vault
   // with just your password (see docs/SETUP.md → Publishing vault.json).
   vaultFile: 'vault.json',

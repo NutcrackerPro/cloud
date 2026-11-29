@@ -8,9 +8,21 @@
 // "simple" request with no custom headers: a GET with a query string, or — only when a file is being
 // uploaded — a POST with a FormData body. Never add headers. Never send an empty FormData either:
 // api.telegram.org answers an empty multipart POST (e.g. getMe with no fields) with a bare HTTP 400.
+// Downloads are the exception to all of this: Telegram sends no CORS header on a successful file
+// download, so a web page can never read one directly. They go through the relay in relay/worker.js.
 
 import { Store, StorageError, backoff, isAbort, readBody } from './base.js';
 import { sleep, uid } from '../lib/util.js';
+import config from '../../../config.js';
+
+const OFFICIAL_API = 'https://api.telegram.org';
+
+// The real Telegram needs the relay. A test server is only sent through a relay it hosts itself.
+function relayFor(api) {
+  const relay = config.telegramRelay;
+  if (!relay) return '';
+  try { return api === OFFICIAL_API || new URL(relay).origin === new URL(api).origin ? relay : ''; } catch { return ''; }
+}
 
 const botIdOf = (token) => String(token).split(':')[0];
 
@@ -36,7 +48,9 @@ export const looksLikeToken = (text) => /\d{5,15}:[A-Za-z0-9_-]{30,}/.test(Strin
 export class TelegramStore extends Store {
   constructor(cfg) {
     super(cfg);
-    this.api = (cfg.api || 'https://api.telegram.org').replace(/\/+$/, '');
+    this.api = (cfg.api || OFFICIAL_API).replace(/\/+$/, '');
+    // The relay's address can live inside the vault (encrypted, so it stays private) or in config.js.
+    this.relay = cfg.relay || relayFor(this.api);
     this.chat = String(cfg.chat);
     this.tokens = new Map((cfg.bots || []).map((t) => [botIdOf(t), t]));
     this.lanes = [...this.tokens.keys()];
@@ -153,13 +167,25 @@ export class TelegramStore extends Store {
     return f.file_path;
   }
 
+  async download(botId, path, signal) {
+    const token = this.tokens.get(String(botId));
+    if (!this.relay) return fetch(`${this.api}/file/bot${token}/${path}`, { signal });
+    try {
+      // A plain-text POST needs no preflight, and keeps the token out of web addresses.
+      return await fetch(this.relay, { method: 'POST', body: JSON.stringify({ token, path }), signal, cache: 'no-store' });
+    } catch (e) {
+      if (isAbort(e)) throw e;
+      throw new StorageError('Couldn’t reach the download relay. Check your connection.', { cause: e });
+    }
+  }
+
   async get(ref, { signal, onProgress } = {}) {
     for (let attempt = 0; ; attempt++) {
       const t0 = performance.now();
       let got = 0;
       try {
         const path = await this.filePath(ref, signal);
-        const res = await fetch(`${this.api}/file/bot${this.tokens.get(String(ref.k))}/${path}`, { signal });
+        const res = await this.download(ref.k, path, signal);
         if (res.status === 404) { this.paths.delete(ref.f); throw new StorageError('Piece not found on Telegram', { status: 404 }); }
         if (!res.ok) throw new StorageError(`Telegram download failed (${res.status})`, { status: res.status });
         const bytes = await readBody(res, (n) => { got += n; onProgress?.(n); });

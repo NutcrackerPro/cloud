@@ -1,6 +1,7 @@
-// Photos — every image and video, newest first, grouped by month.
+// Photos — your albums, then every image and video (All Photos), newest first, grouped by month.
 import { h, fmtNum, fmtDate, kindOf, store } from '../../lib/util.js';
 import { icon } from '../../ui/icons.js';
+import { renderAlbumShelf } from './albums.js';
 
 const when = (f) => f.taken || f.modified || f.created || 0;
 
@@ -26,6 +27,9 @@ export function renderPhotos(app) {
   root.append(h('div', { class: 'view-head' },
     h('div', null, h('p', { class: 'sub' }, `${fmtNum(media.length)} photos and videos`), h('h1', null, 'Photos')),
     h('div', { class: 'tools' }, media.length ? seg : null, media.length ? select : null, upload)));
+
+  if (media.length || app.v.allAlbums().length) root.append(renderAlbumShelf(app));
+  if (media.length) root.append(h('div', { class: 'month-head all-head' }, h('h2', null, 'All Photos'), h('span', null, `${fmtNum(media.length)} ${media.length === 1 ? 'item' : 'items'}`)));
 
   if (!media.length) {
     root.append(emptyState('photos', 'No photos yet.', 'Add them from your phone or drop a whole folder here. Every picture is sealed before it leaves this device — then you can free up the space.', [
