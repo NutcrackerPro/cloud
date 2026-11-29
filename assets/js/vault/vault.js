@@ -141,7 +141,10 @@ export class Vault extends Emitter {
     try {
       const sealed = await idbGet(`catalog:${this.id}`, 'cache');
       if (sealed) {
-        this.catalog = mergeCatalogs(emptyCatalog(this.id), await this.openCatalog(sealed));
+        const cached = await this.openCatalog(sealed);
+        this.catalog = mergeCatalogs(emptyCatalog(this.id), cached);
+        // The last list this device wrote. If storage still holds exactly that, writing over it is safe.
+        if (cached.sid) { this.catalog.sid = cached.sid; this.knownSid = cached.sid; }
         this.emit('change');
       }
     } catch {}
