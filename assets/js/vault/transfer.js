@@ -13,6 +13,8 @@ const MOBILE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.ma
 const CHUNK = (MOBILE ? 8 : 16) * 1024 * 1024;
 const MAX_PARALLEL = MOBILE ? 6 : 12;
 const abortError = () => new DOMException('Cancelled', 'AbortError');
+// Separate lanes per kind, so a download never waits behind a queue of uploads.
+const LIMITS = { up: 4, down: 3, mirror: 1 };
 const SAVE_GAP_BUSY = 12000; // while uploading, save the catalog at most every 12 s (see Vault.save)
 
 // A device-local copy of the ENCRYPTED pieces of everything uploaded or opened on this device, so it
@@ -92,8 +94,7 @@ export class Transfers extends Emitter {
     this.pools = new Map();
     this.upMeter = new Meter();
     this.downMeter = new Meter();
-    this.running = 0;
-    this.maxFiles = 4;
+    this.running = { up: 0, down: 0, mirror: 0 };
     this.scheduled = false;
     this.ticker = setInterval(() => { if (this.active.length) this.notify(); }, 500);
     vault.on('mirror-needed', () => this.syncMirror().catch(() => {}));
@@ -122,12 +123,14 @@ export class Transfers extends Emitter {
     return job;
   }
 
+  get uploading() { return this.active.some((j) => j.kind === 'up'); }
+
   pump() {
-    if (this.active.length) this.v.minSaveGap = SAVE_GAP_BUSY;
-    while (this.running < this.maxFiles) {
-      const job = [...this.jobs].reverse().find((j) => j.state === 'queued');
-      if (!job) break;
-      this.running++;
+    if (this.uploading) this.v.minSaveGap = SAVE_GAP_BUSY;
+    // Oldest first (new jobs are added at the front), each kind in its own lane.
+    for (const job of [...this.jobs].reverse()) {
+      if (job.state !== 'queued' || this.running[job.kind] >= LIMITS[job.kind]) continue;
+      this.running[job.kind]++;
       job.state = 'running';
       job.started = Date.now();
       const run = job.kind === 'up' ? this.runUpload(job) : job.kind === 'down' ? this.runDownload(job) : this.runMirror(job);
@@ -138,10 +141,11 @@ export class Transfers extends Emitter {
         })
         .finally(() => {
           job.finished = Date.now();
-          this.running--;
+          this.running[job.kind]--;
           this.notify();
           this.emit('job', job);
-          if (!this.active.length) { this.v.minSaveGap = 0; this.v.flushThumbs().then(() => this.v.save({ force: true })).catch(() => {}); this.emit('idle'); }
+          if (job.kind === 'up' ? !this.uploading : !this.active.length) { this.v.minSaveGap = 0; this.v.flushThumbs().then(() => this.v.save({ force: true })).catch(() => {}); }
+          if (!this.active.length) this.emit('idle');
           this.pump();
         });
     }

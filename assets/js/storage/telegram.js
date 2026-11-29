@@ -25,6 +25,10 @@ function relayFor(api) {
 }
 
 const botIdOf = (token) => String(token).split(':')[0];
+// Telegram's "slow down" for posting (~20 messages a minute per channel) mustn't stall downloads,
+// so posting and reading wait on separate timers.
+const POSTS = new Set(['sendDocument', 'pinChatMessage', 'unpinChatMessage', 'deleteMessage', 'setChatDescription']);
+const lane = (botId, method) => `${botId}:${POSTS.has(method) ? 'post' : 'read'}`;
 
 // Retries for answers that aren't Bot API JSON at all (see call()). ~25 s in total.
 const GARBLED_RETRIES = 8;
@@ -84,7 +88,7 @@ export class TelegramStore extends Store {
     }
 
     for (let attempt = 0; ; attempt++) {
-      const wait = (this.cooldown.get(botId) || 0) - Date.now();
+      const wait = (this.cooldown.get(lane(botId, method)) || 0) - Date.now();
       if (wait > 0) await sleep(wait, signal);
       let data = null, status = 0;
       try {
@@ -107,7 +111,7 @@ export class TelegramStore extends Store {
       const code = data.error_code;
       if (code === 429) {
         const ra = (data.parameters?.retry_after ?? 3) * 1000 + 250;
-        this.cooldown.set(botId, Date.now() + ra);
+        this.cooldown.set(lane(botId, method), Date.now() + ra);
         if (attempt < attempts + 6) continue;
       }
       if (code >= 500 && attempt < attempts) { await sleep(backoff(attempt), signal); continue; }
@@ -124,7 +128,7 @@ export class TelegramStore extends Store {
     const now = Date.now();
     for (let i = 0; i < this.lanes.length; i++) {
       const id = this.lanes[(this.rr + i) % this.lanes.length];
-      if ((this.cooldown.get(id) || 0) <= now) { this.rr = (this.rr + i + 1) % this.lanes.length; return id; }
+      if ((this.cooldown.get(lane(id, 'sendDocument')) || 0) <= now) { this.rr = (this.rr + i + 1) % this.lanes.length; return id; }
     }
     const id = this.lanes[this.rr % this.lanes.length];
     this.rr++;

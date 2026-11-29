@@ -15,8 +15,8 @@ function once(el, evt, ms) {
   });
 }
 
-function canvasJpeg(source, w, h) {
-  const scale = Math.min(1, THUMB_MAX / Math.max(w, h));
+function canvasJpeg(source, w, h, max = THUMB_MAX) {
+  const scale = Math.min(1, max / Math.max(w, h));
   const cw = Math.max(1, Math.round(w * scale));
   const ch = Math.max(1, Math.round(h * scale));
   const c = document.createElement('canvas');
@@ -26,6 +26,23 @@ function canvasJpeg(source, w, h) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, cw, ch);
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/jpeg', THUMB_QUALITY));
+}
+
+// A picture from this device, shrunk for use as an album cover.
+export async function coverImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (!img.naturalWidth) return null;
+    const blob = await canvasJpeg(img, img.naturalWidth, img.naturalHeight, 720);
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function imageInfo(file) {

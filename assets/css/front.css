@@ -5,6 +5,9 @@
 
 html.smooth-scroll { scroll-behavior: auto; }
 .front { position: relative; background: var(--bg); color: var(--ink); overflow-x: clip; }
+/* The front door is artwork: its pictures can't be picked up and dragged around. */
+.front img { -webkit-user-drag: none; }
+.art-layer img, .art-layer canvas { pointer-events: none; }
 
 /* ---------- Custom cursor ---------- */
 html.has-cursor, html.has-cursor * { cursor: none !important; }

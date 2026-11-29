@@ -3,6 +3,7 @@
 import { h, formatBytes, fmtDate, kindOf } from '../lib/util.js';
 import { icon, fileIcon } from '../ui/icons.js';
 import { toast } from '../ui/components.js';
+import { music } from '../ui/music.js';
 
 const TEXT_MAX = 2e6;
 const PREVIEW_MAX = { image: 300e6, video: 1.5e9, audio: 600e6, pdf: 300e6, doc: TEXT_MAX };
@@ -12,6 +13,8 @@ export function openViewer(app, list, startId) {
   let ctrl = null;
   let url = null;
   let infoOpen = false;
+  let player = null; // the video or song on screen
+  let turn = 0; // goes up on every move; a slower, older load sees it and gives up
 
   const title = h('div', { class: 'title' });
   const stage = h('div', { class: 'viewer-stage' });
@@ -46,15 +49,23 @@ export function openViewer(app, list, startId) {
     sx = null;
   });
 
+  // Stop sound and picture for real: a video taken off the screen can otherwise keep playing.
   function cleanupMedia() {
+    turn++;
     ctrl?.abort();
     ctrl = null;
+    for (const m of new Set([player, ...el.querySelectorAll('video, audio')])) {
+      if (!m) continue;
+      try { m.pause(); m.removeAttribute('src'); m.load(); } catch {}
+    }
+    player = null;
     if (url) URL.revokeObjectURL(url);
     url = null;
   }
 
   function close() {
     cleanupMedia();
+    music.release();
     removeEventListener('keydown', onKey);
     el.remove();
     document.documentElement.style.overflow = '';
@@ -81,8 +92,10 @@ export function openViewer(app, list, startId) {
     if (i < 0 || i >= list.length) return;
     index = i;
     cleanupMedia();
+    const mine = turn;
     const f = list[index];
     const kind = kindOf(f.type, f.name);
+    if (kind !== 'video' && kind !== 'audio') music.release();
     title.replaceChildren(h('b', null, f.name), h('small', null, `${formatBytes(f.size)} · ${fmtDate(f.taken || f.created)}`));
     starBtn.innerHTML = icon('star', f.starred ? 'fill' : '');
     starBtn.classList.toggle('on', Boolean(f.starred));
@@ -101,7 +114,7 @@ export function openViewer(app, list, startId) {
     }
 
     const thumbUrl = await app.v.thumbs.url(f).catch(() => null);
-    if (index !== i) return;
+    if (mine !== turn) return;
     const placeholder = thumbUrl ? h('img', { class: 'blur', src: thumbUrl, alt: '' }) : null;
     const barEl = h('div', { class: 'bar' }, h('i'));
     const label = h('span', null, 'Opening');
@@ -118,7 +131,7 @@ export function openViewer(app, list, startId) {
         signal: ctrl.signal,
         onProgress: (d) => { got += d; barEl.firstChild.style.width = `${Math.min(100, (got / total) * 100).toFixed(1)}%`; label.textContent = `Downloading from Telegram · ${formatBytes(got)} of ${formatBytes(total)}`; },
       });
-      if (index !== i) return;
+      if (mine !== turn) return;
       url = URL.createObjectURL(blob);
       let media;
       if (kind === 'image') {
@@ -128,12 +141,16 @@ export function openViewer(app, list, startId) {
       else if (kind === 'audio') media = h('audio', { src: url, controls: true, autoplay: true });
       else if (kind === 'pdf') media = h('iframe', { src: url, title: f.name });
       else media = h('pre', null, await blob.text());
-      if (index !== i) return;
+      if (mine !== turn) return;
       loader.remove();
       placeholder?.remove();
       stage.prepend(media);
+      if (kind === 'video' || kind === 'audio') {
+        player = media;
+        media.addEventListener('play', () => music.hold());
+      }
     } catch (e) {
-      if (e.name === 'AbortError') return;
+      if (e.name === 'AbortError' || mine !== turn) return;
       loader.remove();
       stage.prepend(h('div', { class: 'viewer-other' }, h('span', { html: icon('warning-circle', 'duo') }), h('p', null, e.message || 'Couldn’t open this file.'),
         h('button', { class: 'btn', type: 'button', onclick: () => show(index) }, 'Try again')));

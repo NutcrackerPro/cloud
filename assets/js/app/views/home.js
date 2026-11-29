@@ -103,15 +103,36 @@ function dropCard(app) {
   return card;
 }
 
-function recentPanel(app) {
+// Recently added stays covered until you tap it, and covers itself again when you leave.
+function recentPanel(app, unveil = false) {
   const recent = app.v.liveFiles().sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 12);
-  const panel = h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h3', null, 'Recently added'), h('a', { href: '#/files' }, 'All files')));
+  const links = h('div', { class: 'panel-links' });
+  const panel = h('section', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h3', null, 'Recently added'), links));
+  const swap = (shown) => {
+    app.recentShown = shown;
+    if (panel.isConnected) panel.replaceWith(recentPanel(app, shown)); else app.render();
+  };
+  if (app.recentShown && recent.length) links.append(h('button', { class: 'plain', type: 'button', html: `${icon('eye-off', 'i-sm')}<span>Hide</span>`, onclick: () => swap(false) }));
+  links.append(h('a', { href: '#/files' }, 'All files'));
   if (!recent.length) {
     panel.append(h('p', { class: 'muted', style: 'font-size:13.5px' }, 'New uploads appear here the moment they’re sealed.'));
     return panel;
   }
+  if (!app.recentShown) {
+    // Nothing from the uploads is put on the page (or downloaded) until the cover is tapped.
+    const cover = h('button', { class: 'recent-cover', type: 'button', onclick: () => { cover.classList.add('opening'); setTimeout(() => swap(true), 280); } },
+      h('span', { class: 'recent-cover-ico', html: icon('eye', 'duo') }),
+      h('strong', null, 'Tap to show'),
+      h('small', null, `Your ${recent.length === 1 ? 'latest upload is' : `${recent.length} latest uploads are`} covered`));
+    panel.append(cover);
+    return panel;
+  }
   const media = recent.filter((f) => ['image', 'video'].includes(kindOf(f.type, f.name)));
-  panel.append(h('div', { class: 'recent' }, ...recent.map((f) => app.tile(f, () => app.open(f, media)))));
+  panel.append(h('div', { class: `recent${unveil ? ' unveil' : ''}` }, ...recent.map((f, i) => {
+    const tile = app.tile(f, () => app.open(f, media));
+    tile.style.setProperty('--i', i);
+    return tile;
+  })));
   return panel;
 }
 

@@ -146,7 +146,7 @@ class App {
       const r = parseRoute();
       const changed = r.name !== this.route.name || r.arg !== this.route.arg;
       this.route = r;
-      if (changed) { this.clearSelection(false); if (this.query) { this.query = ''; this.searchInput.value = ''; } scrollTo(0, 0); scroller.target = scroller.current = 0; }
+      if (changed) { this.recentShown = false; this.clearSelection(false); if (this.query) { this.query = ''; this.searchInput.value = ''; } scrollTo(0, 0); scroller.target = scroller.current = 0; }
       this.render();
     });
     this.v.on('change', () => { this.scheduleRender(); this.renderSync(); });
@@ -199,7 +199,11 @@ class App {
     for (const evt of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(evt, () => { this.lastActivity = Date.now(); }, { passive: true, capture: true });
     this.lockTimer = setInterval(() => this.checkIdle(), 15000);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      if (document.hidden) {
+        this.hiddenAt = Date.now();
+        if (this.recentShown) { this.recentShown = false; if (this.route.name === 'home') this.scheduleRender(); }
+        return;
+      }
       this.checkIdle(this.hiddenAt);
       this.sync();
     });

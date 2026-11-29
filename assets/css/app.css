@@ -85,6 +85,7 @@
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr); gap: 14px; align-items: start; }
 .home-col { display: grid; gap: 14px; min-width: 0; }
 
+.drop > img { -webkit-user-drag: none; }
 .drop { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: space-between; gap: 30px; min-height: 290px; padding: clamp(22px, 3vw, 34px); border-radius: var(--r-xl); color: #f3efe7; background: #0c1a44; border: 1px solid var(--line); transition: transform 0.35s var(--ease-out), box-shadow 0.35s; }
 .drop > img, .drop > .sky { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; transition: transform 1.4s var(--ease-out); }
 .drop::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgba(4, 7, 14, 0.86) 0%, rgba(4, 7, 14, 0.42) 55%, rgba(4, 7, 14, 0.1)); }
@@ -122,6 +123,18 @@
 .checklist small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 1px; }
 .checklist .btn { margin-top: 8px; }
 .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.panel-links { display: flex; align-items: center; gap: 14px; }
+.panel-head button.plain { display: inline-flex; align-items: center; gap: 6px; }
+/* The cover over Recently added */
+.recent-cover { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 190px; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 18px; border-radius: var(--r-lg); background: var(--bg-sunk); border: 1px solid var(--line); color: var(--ink); transition: transform 0.28s var(--ease-out), opacity 0.28s, filter 0.28s; }
+.recent-cover::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--art); background-size: cover; background-position: 70% 45%; opacity: 0.32; }
+.recent-cover:hover { transform: translateY(-1px); }
+.recent-cover-ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--bg-raise); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line-2); color: var(--gold); }
+.recent-cover strong { font-family: var(--font-display); font-weight: 400; font-size: 23px; letter-spacing: -0.01em; }
+.recent-cover small { font-size: 12.5px; color: var(--ink-2); }
+.recent-cover.opening { opacity: 0; transform: scale(1.05); filter: blur(10px); }
+.recent.unveil > * { animation: unveil 0.6s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes unveil { from { opacity: 0; transform: scale(0.88); filter: blur(14px); } to { opacity: 1; transform: none; filter: none; } }
 
 /* ---------- Photos ---------- */
 .month { margin-bottom: 30px; content-visibility: auto; contain-intrinsic-size: auto 540px; }
@@ -343,6 +356,14 @@
 .all-head { margin-top: 4px; }
 
 .album-dlg .dlg-body { display: grid; gap: 16px; }
+.cover-dlg .dlg-body { display: grid; gap: 12px; }
+.cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.cover-opt { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: var(--bg-3); color: var(--ink-3); border: 1px solid var(--line); }
+.cover-opt .i { width: 20px; height: 20px; }
+.cover-opt img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s var(--ease-out); }
+.cover-opt:hover img { transform: scale(1.05); }
+.cover-opt[aria-pressed="true"] { outline: 2px solid var(--gold); outline-offset: 1px; }
 .album-pick { display: grid; gap: 6px; max-height: min(46vh, 360px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
 .album-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-sunk); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
 .album-row:hover, .album-row:focus-visible { background: var(--bg-3); border-color: var(--line-2); outline: none; }

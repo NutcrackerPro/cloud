@@ -431,6 +431,28 @@ export class Vault extends Emitter {
     this.changed();
     return id;
   }
+  // A cover is a photo already in the vault ({ file }), a picture uploaded just for it ({ thumb }),
+  // or nothing, which means the newest photo in the album.
+  setAlbumCover(id, cover) {
+    const a = this.album(id);
+    if (!a) return;
+    if (cover) a.cover = cover; else delete a.cover;
+    a.updated = Date.now();
+    this.changed();
+  }
+
+  // An uploaded cover is kept as one small encrypted thumbnail, not as a file in the vault.
+  async uploadAlbumCover(id, bytes) {
+    if (!this.primary?.ready) throw new Error(`${this.primary?.label || 'Storage'} isn’t connected.`);
+    const key = randomBytes(32);
+    const packId = uid(10);
+    const sealed = await seal(await aesKey(key), bytes, PACK_AAD(packId));
+    const refs = { [this.primary.id]: await this.primary.put(sealed) };
+    idbSet(`pack:${packId}`, sealed, 'cache').catch(() => {});
+    this.catalog.packs[packId] = { id: packId, key: b64(key), size: sealed.length, n: 1, refs, updated: Date.now() };
+    this.thumbs.setPending(`cover-${packId}`, bytes);
+    this.setAlbumCover(id, { thumb: { p: packId, o: 0, l: bytes.length } });
+  }
   renameAlbum(id, name) { const a = this.album(id); if (a && String(name || '').trim()) { a.name = String(name).trim(); a.updated = Date.now(); this.changed(); } }
   deleteAlbum(id) {
     const now = Date.now();

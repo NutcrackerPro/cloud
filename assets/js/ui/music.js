@@ -8,6 +8,7 @@ const subs = new Set();
 let audio = null;
 let graph = null;
 let armed = false;
+let held = false;
 
 const notify = () => subs.forEach((fn) => { try { fn(); } catch {} });
 
@@ -93,6 +94,23 @@ export const music = {
   },
 
   toggle() { return this.playing ? this.pause() : this.play(); },
+
+  // While a video or song plays in the viewer, the background music steps aside. Your setting stays.
+  async hold() {
+    if (held || !audio || audio.paused) return;
+    held = true;
+    await fadeTo(0, 0.4);
+    if (held) audio.pause();
+    notify();
+  },
+
+  async release() {
+    if (!held) return;
+    held = false;
+    if (!this.wanted) return;
+    try { await audio.play(); fadeTo(VOLUME, 1.2); } catch {}
+    notify();
+  },
 
   // Called once on load: honour the saved preference.
   start() { if (this.wanted) { this.play(); } else notify(); },
