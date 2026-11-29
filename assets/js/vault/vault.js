@@ -67,6 +67,7 @@ export class Vault extends Emitter {
     this.lateThumbs = new Map();
     this.thumbs = new ThumbCache(this);
     this.saveSoon = debounce(() => this.save().catch((e) => this.emit('save-error', e)), 1200);
+    this.cacheSoon = debounce(() => this.cacheLocal(), 300);
   }
 
   static async open({ header, vmk, google, onStep = () => {} }) {
@@ -238,9 +239,10 @@ export class Vault extends Emitter {
       try {
         do {
           this.saveAgain = false;
+          await this.cacheLocal();
           await this.flushThumbs();
           if (!this.primary?.ready) throw new Error(`${this.primary?.label || 'Storage'} isn’t connected, so changes are waiting on this device.`);
-          await this.refresh().catch(() => {});
+          await this.mergeLatest();
           const now = Date.now();
           for (const [id, f] of Object.entries(this.catalog.files)) if (f.purged && now - f.purged > TOMBSTONE_TTL) delete this.catalog.files[id];
           for (const [id, f] of Object.entries(this.catalog.folders)) if (f.purged && now - f.purged > TOMBSTONE_TTL) delete this.catalog.folders[id];
@@ -274,7 +276,32 @@ export class Vault extends Emitter {
   changed() {
     this.dirty = true;
     this.emit('change');
+    this.cacheSoon();
     this.saveSoon();
+  }
+
+  // This device's own copy of the file list is written first, whether or not storage can be reached:
+  // it holds the keys of everything uploaded here.
+  async cacheLocal() {
+    try { await idbSet(`catalog:${this.id}`, await this.sealCatalog(), 'cache'); } catch {}
+  }
+
+  // Before writing, merge whatever is newest on storage. If there's a newer file list that can't be
+  // read, refuse to write: replacing it would hide what other devices saved.
+  async mergeLatest() {
+    const p = this.primary;
+    if (p.peekAnchor) {
+      const peek = await p.peekAnchor();
+      if (peek.sid === this.knownSid || (!peek.sid && !peek.rev)) return;
+    }
+    let r;
+    try { r = await this.readCatalogFrom(p); }
+    catch (e) { throw new Error(`Couldn’t read the newest file list from ${p.label}, so nothing was overwritten. Your changes are kept on this device.`, { cause: e }); }
+    if (!r || (r.meta.sid && r.meta.sid === this.knownSid)) return;
+    this.catalog = mergeCatalogs(this.catalog, r.catalog);
+    this.knownSid = r.meta.sid || null;
+    if (r.meta.header) await this.maybeAdoptHeader(r.meta.header);
+    this.emit('change');
   }
 
   /* ---------- header (unlock methods, storage settings) ---------- */
