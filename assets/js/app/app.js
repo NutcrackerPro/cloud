@@ -236,7 +236,12 @@ class App {
   }
 
   async lock({ manual }) {
-    if (manual && this.t.active.length && !(await confirmDialog({ title: 'Lock while files are moving?', message: 'Uploads and downloads in progress will stop.', confirm: 'Lock anyway', danger: true }))) return;
+    // Locking also signs a remembered device out, so a stray tap on the padlock asks first.
+    const ask = !manual ? null
+      : this.t.active.length ? { title: 'Lock while files are moving?', message: 'Uploads and downloads in progress will stop.', confirm: 'Lock anyway', danger: true }
+      : this.trusted ? { title: 'Lock and sign out?', message: 'This device is set to stay unlocked. After locking, it will ask for your password again.', confirm: 'Lock' }
+      : null;
+    if (ask && !(await confirmDialog(ask))) return;
     if (manual) await forgetDevice(this.v.id);
     try { if (this.v.dirty) await Promise.race([this.v.save({ force: true }), new Promise((r) => setTimeout(r, 6000))]); } catch {}
     this.keepAlive.stop();

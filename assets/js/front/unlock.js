@@ -5,7 +5,7 @@ import { unlockWithPassword, unlockWithRecovery, unlockWithGoogle, withPassword,
 import { Vault } from '../vault/vault.js';
 import { trustDevice, trustedVmk } from '../vault/device.js';
 import { unlockFileName, headerFileName } from '../auth/google.js';
-import { passwordStrength, acceptablePassword, confirmPasswordChoice } from '../ui/components.js';
+import { passwordStrength, acceptablePassword, confirmPasswordChoice, toast } from '../ui/components.js';
 import { setAvatar } from './landing.js';
 import { makeDial } from './dial.js';
 import { headerFromFile } from './restore.js';
@@ -15,6 +15,11 @@ const greeting = (name) => {
   const g = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   return name ? `${g}, ${name}.` : `${g}.`;
 };
+
+// "Keep this device unlocked" applies however you sign in (password, Google or recovery key),
+// and the box stays as you left it next time.
+const REMEMBER = 'nk.remember';
+const wantsRemember = () => store.get(REMEMBER, false) === true;
 
 export function initUnlock(ctx, { onUnlocked }) {
   const dock = document.querySelector('.gate-dock');
@@ -52,12 +57,14 @@ export function initUnlock(ctx, { onUnlocked }) {
     const vault = await Vault.open({ header, vmk, google: ctx.google, onStep: (s) => status(s, { busy: true }) });
     store.set('nk.header', vault.header);
     store.set('nk.knownVault', vault.id);
-    if (remember) await trustDevice(vault.id, vmk, 30).catch(() => {});
+    let notRemembered = false;
+    if (remember) await trustDevice(vault.id, vmk, 30).catch(() => { notRemembered = true; });
     if (afterOpen) await afterOpen(vault);
     dial?.open();
     status('');
     await new Promise((r) => setTimeout(r, 420));
     await onUnlocked(vault);
+    if (notRemembered) toast('This browser couldn’t keep you signed in. Private browsing can cause that.', { tone: 'bad', duration: 9000 });
   }
 
   const metaLine = (text) => {
@@ -76,6 +83,8 @@ export function initUnlock(ctx, { onUnlocked }) {
     const go = h('button', { class: 'lock-go', type: 'submit', 'aria-label': 'Unlock', html: icon('arrow-right') });
     statusEl = h('p', { class: 'lock-status', role: 'status', 'aria-live': 'polite' });
     const remember = h('input', { type: 'checkbox' });
+    remember.checked = wantsRemember();
+    remember.addEventListener('change', () => store.set(REMEMBER, remember.checked));
     const form = h('form', { class: 'lock-form', onsubmit: async (e) => {
       e.preventDefault();
       const pw = input.value;
@@ -142,7 +151,7 @@ export function initUnlock(ctx, { onUnlocked }) {
       status('Unlocking', { busy: true });
       const vmk = await unlockWithGoogle(header, unb64(JSON.parse(raw).secret));
       ctx.header = header;
-      await finish(vmk, header);
+      await finish(vmk, header, { remember: wantsRemember() });
     } catch (err) {
       setBusy(false);
       fail(err.message || 'Google sign-in didn’t work.');
@@ -183,7 +192,7 @@ export function initUnlock(ctx, { onUnlocked }) {
       const pw = a.value;
       const name = user?.value;
       try {
-        await finish(vmk, ctx.header, { afterOpen: async (vault) => { status('Saving your new password', { busy: true }); await vault.saveHeader(await withPassword(vault.header, vault.vmk, vault.keys, pw, name)); } });
+        await finish(vmk, ctx.header, { remember: wantsRemember(), afterOpen: async (vault) => { status('Saving your new password', { busy: true }); await vault.saveHeader(await withPassword(vault.header, vault.vmk, vault.keys, pw, name)); } });
       } catch (err) { setBusy(false); fail(err.message); }
     } }, user, a, b, h('button', { class: 'lock-cta', type: 'submit' }, 'Save and open'), statusEl);
     return h('div', { class: 'lock' }, head(), h('p', { class: 'lock-greet' }, 'New password.'), metaLine('Your old one stops working'), form);

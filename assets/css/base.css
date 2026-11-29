@@ -213,7 +213,7 @@ button.link { padding: 0; }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--bg-2); }
 .input.mono { font-size: 13.5px; }
 .select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; }
-@media (max-width: 860px) { .input, .select, .textarea { font-size: 16px; } }
+@media (max-width: 860px) { .input, .select, .textarea, .input.mono { font-size: 16px; } }
 
 .input-wrap { position: relative; }
 .input-wrap .input { padding-right: 46px; }

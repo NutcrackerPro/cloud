@@ -10,6 +10,8 @@ export async function trustDevice(vaultId, vmk, days = 30) {
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const wrapped = await seal(key, vmk, aad(vaultId));
   await idbSet(`trust:${vaultId}`, { key, wrapped, expires: Date.now() + days * 86400e3, since: Date.now() });
+  // Ask the browser not to clear this site's storage when space runs low.
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 export async function trustedVmk(vaultId) {
