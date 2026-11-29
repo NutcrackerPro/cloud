@@ -326,10 +326,11 @@ export class Transfers extends Emitter {
     return new Blob(parts, { type: f.type || guessMime(f.name) });
   }
 
-  download(fileId, { handle = null } = {}) {
+  // `keep`: hand the file back (job.blob) instead of saving it as a download, e.g. to put it in Photos.
+  download(fileId, { handle = null, keep = false } = {}) {
     const f = this.v.file(fileId);
     if (!f) return null;
-    const job = this.makeJob('down', { fileId, name: f.name, size: f.size, handle });
+    const job = this.makeJob('down', { fileId, name: f.name, size: f.size, handle, keep });
     this.pump();
     return job;
   }
@@ -355,7 +356,7 @@ export class Transfers extends Emitter {
     const parts = [];
     await this.decryptFile(f, { signal, onProgress: progress, sink: (p) => { parts.push(p); } });
     job.blob = new Blob(parts, { type: f.type || guessMime(f.name) });
-    saveBlob(job.blob, f.name);
+    if (!job.keep) saveBlob(job.blob, f.name);
   }
 
   /* ---------- backup copies ---------- */

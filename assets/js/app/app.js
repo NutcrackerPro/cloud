@@ -11,6 +11,7 @@ import { scroller } from '../ui/smooth.js';
 import { forgetDevice, trustInfo } from '../vault/device.js';
 import { setAvatar } from '../front/landing.js';
 import { lookSwitch } from '../ui/look.js';
+import { forPhotos, shareFile, addToSave } from './save-photos.js';
 import { renderHome } from './views/home.js';
 import { renderPhotos } from './views/photos.js';
 import { renderFiles } from './views/files.js';
@@ -341,7 +342,10 @@ class App {
 
   onJob(job) {
     if (job.state === 'error') toast(`${job.name}: ${job.error}`, { tone: 'bad', action: 'Retry', onAction: () => this.t.retry(job), duration: 8000 });
-    if (job.kind === 'down' && job.state === 'done' && job.blob && navigator.canShare && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+    if (job.kind === 'down' && job.state === 'done' && job.keep && job.blob) {
+      addToSave(job.fileId, shareFile(job.blob, job.name));
+      job.blob = null;
+    } else if (job.kind === 'down' && job.state === 'done' && job.blob && navigator.canShare && /Android/i.test(navigator.userAgent)) {
       const file = new File([job.blob], job.name, { type: job.blob.type });
       if (navigator.canShare({ files: [file] })) {
         toast(`${job.name} is ready.`, { action: 'Save to Photos', onAction: () => navigator.share({ files: [file] }).catch(() => {}), duration: 12000 });
@@ -392,7 +396,7 @@ class App {
     let meta;
     if (j.state === 'queued') meta = `Waiting · ${formatBytes(j.size)}`;
     else if (j.state === 'running') meta = `${formatBytes(j.done)} of ${formatBytes(j.total || j.size)} · ${pct.toFixed(0)}%`;
-    else if (j.state === 'done') meta = j.kind === 'up' ? `Sealed · ${formatBytes(j.size)}` : j.kind === 'down' ? `Saved · ${formatBytes(j.size)}` : (j.note || 'Done');
+    else if (j.state === 'done') meta = j.kind === 'up' ? `Sealed · ${formatBytes(j.size)}` : j.kind === 'down' ? `${j.keep ? 'Ready to save' : 'Saved'} · ${formatBytes(j.size)}` : (j.note || 'Done');
     else if (j.state === 'cancelled') meta = 'Cancelled';
     else meta = j.error || 'Failed';
     const action = j.state === 'running' || j.state === 'queued'
@@ -452,7 +456,7 @@ class App {
           if (!(await confirmDialog({ title: `Delete ${n} ${n === 1 ? 'item' : 'items'} forever?`, message: 'The encrypted pieces are removed from storage and the keys are destroyed. This can’t be undone.', confirm: 'Delete forever', danger: true }))) return;
           this.v.purge(ids.filter((id) => this.v.catalog.files[id])); ids.filter((id) => this.v.folder(id)).forEach((id) => this.v.purgeFolder(id)); this.clearSelection();
         })]
-      : [btn('Download', 'download', () => { ids.forEach((id) => this.v.file(id) && this.t.download(id)); this.clearSelection(); }),
+      : [btn('Download', 'download', () => { ids.forEach((id) => { const f = this.v.file(id); if (f) this.t.download(id, { keep: forPhotos(f) }); }); this.clearSelection(); }),
         btn('Star', 'star', () => { this.v.star(ids.filter((id) => this.v.file(id)), true); this.clearSelection(); toast('Starred.'); }),
         btn('Album', 'stack', () => addSelectionToAlbum(this, ids)),
         ...(this.route.name === 'album' ? [btn('Remove', 'x', () => {
@@ -541,7 +545,8 @@ class App {
         return;
       } catch (e) { if (e.name === 'AbortError') return; }
     }
-    this.t.download(f.id);
+    // Photos and videos on iPhone wait for "Save to Photos" instead of opening a preview.
+    this.t.download(f.id, { keep: forPhotos(f) });
   }
 }
 

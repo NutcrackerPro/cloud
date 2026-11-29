@@ -21,7 +21,7 @@ const greeting = (name) => {
 // and the box stays as you left it next time.
 const REMEMBER = 'nk.remember';
 const wantsRemember = () => store.get(REMEMBER, false) === true;
-const VERSION = 15; // shown on the lock screen; keep in step with CACHE in sw.js
+const VERSION = 16; // shown on the lock screen; keep in step with CACHE in sw.js
 const WHY = {
   none: 'No saved sign-in on this device yet',
   expired: 'Your saved sign-in ran out',

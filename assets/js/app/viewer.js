@@ -4,6 +4,7 @@ import { h, formatBytes, fmtDate, kindOf } from '../lib/util.js';
 import { icon, fileIcon } from '../ui/icons.js';
 import { toast } from '../ui/components.js';
 import { music } from '../ui/music.js';
+import { forPhotos, shareFile, sharePhotos } from './save-photos.js';
 
 const TEXT_MAX = 2e6;
 const PREVIEW_MAX = { image: 300e6, video: 1.5e9, audio: 600e6, pdf: 300e6, doc: TEXT_MAX };
@@ -15,6 +16,16 @@ export function openViewer(app, list, startId) {
   let infoOpen = false;
   let player = null; // the video or song on screen
   let turn = 0; // goes up on every move; a slower, older load sees it and gives up
+  let onScreen = null; // { id, file } once the photo or video being viewed has fully arrived
+
+  // On iPhone the share menu ("Save Image") has to open straight from the tap.
+  async function download() {
+    const f = list[index];
+    if (forPhotos(f) && onScreen?.id === f.id) {
+      if ((await sharePhotos([onScreen.file])) !== 'failed') return;
+    }
+    app.downloadFile(f);
+  }
 
   const title = h('div', { class: 'title' });
   const stage = h('div', { class: 'viewer-stage' });
@@ -24,7 +35,7 @@ export function openViewer(app, list, startId) {
     title,
     starBtn,
     h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': 'Details', html: icon('info'), onclick: () => { infoOpen = !infoOpen; renderInfo(); } }),
-    h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': 'Download', html: icon('download'), onclick: () => app.downloadFile(list[index]) }),
+    h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': 'Download', html: icon('download'), onclick: () => download() }),
     h('button', { class: 'btn btn-icon', type: 'button', 'aria-label': 'Move to trash', html: icon('trash'), onclick: () => { const f = list[index]; app.trashItems([f.id]); list.splice(index, 1); if (!list.length) close(); else show(Math.min(index, list.length - 1)); } }));
   const el = h('div', { class: 'viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Viewer' }, bar, stage);
   const prev = h('button', { class: 'viewer-nav prev', type: 'button', 'aria-label': 'Previous', html: icon('chevron-left'), onclick: () => show(index - 1) });
@@ -59,6 +70,7 @@ export function openViewer(app, list, startId) {
       try { m.pause(); m.removeAttribute('src'); m.load(); } catch {}
     }
     player = null;
+    onScreen = null;
     if (url) URL.revokeObjectURL(url);
     url = null;
   }
@@ -132,6 +144,7 @@ export function openViewer(app, list, startId) {
         onProgress: (d) => { got += d; barEl.firstChild.style.width = `${Math.min(100, (got / total) * 100).toFixed(1)}%`; label.textContent = `Downloading from Telegram · ${formatBytes(got)} of ${formatBytes(total)}`; },
       });
       if (mine !== turn) return;
+      if (forPhotos(f)) onScreen = { id: f.id, file: shareFile(blob, f.name, f.type) };
       url = URL.createObjectURL(blob);
       let media;
       if (kind === 'image') {

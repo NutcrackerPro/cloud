@@ -147,7 +147,7 @@
 .tile { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--bg-3); cursor: pointer; outline-offset: -2px; }
 .tile img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.45s, transform 0.6s var(--ease-out), border-radius 0.3s; }
 .tile img.ok { opacity: 1; }
-.tile:hover img { transform: scale(1.04); }
+@media (hover: hover) { .tile:hover img { transform: scale(1.04); } }
 .tile .ph { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 8px; padding: 10px; text-align: center; color: var(--ink-3); background: radial-gradient(120% 90% at 50% 0%, var(--bg-3), var(--bg-2)); }
 .tile .ph .i { width: 28px; height: 28px; }
 .tile .ph small { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -156,7 +156,9 @@
 .tile .fav { position: absolute; left: 7px; bottom: 6px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
 .tile .fav .i { width: 16px; height: 16px; }
 .tile .sel { position: absolute; left: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(4, 7, 14, 0.25); display: grid; place-items: center; opacity: 0; transition: opacity 0.15s, background 0.15s; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
-.tile:hover .sel, .selecting .tile .sel { opacity: 1; }
+/* Only where there's a real mouse: on iPhone a hover style makes the first tap "hover" instead of open. */
+@media (hover: hover) { .tile:hover .sel { opacity: 1; } }
+.selecting .tile .sel { opacity: 1; }
 .tile.selected .sel { background: var(--gold); border-color: var(--gold); }
 .tile.selected .sel::after { content: ""; width: 9px; height: 5px; border: 2px solid #0b0d11; border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg); }
 .tile.selected img { transform: scale(0.86); border-radius: 10px; }
@@ -231,6 +233,11 @@
 .job .bar > i { background: var(--gold); }
 
 /* ---------- Viewer ---------- */
+/* iPhone: downloaded pictures waiting to go into Photos (above the viewer) */
+.savebar { position: fixed; z-index: 85; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 12px 10px 12px 16px; border-radius: 18px; background: var(--bg-raise); color: var(--ink); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); animation: toast-in 0.25s var(--ease-out); }
+.savebar-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.savebar-text strong { font-size: 14.5px; }
+.savebar-text small { color: var(--ink-2); font-size: 12.5px; }
 .viewer { position: fixed; inset: 0; z-index: 70; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #030406; color: #f3efe7; animation: fade-in 0.22s; }
 .viewer-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); }
 .viewer-bar .title { flex: 1; min-width: 0; padding: 0 6px; }
