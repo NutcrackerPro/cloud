@@ -4,6 +4,9 @@
 // moving, Nutcracker plays silence on a loop and shows the progress on the lock screen, like a song.
 // It also stops the screen dimming while the app is open. It all switches off the moment transfers end.
 // Side effect worth knowing: like any audio, it pauses music from other apps while it runs.
+// iPhone can still pause it (more so from a home-screen icon), so on return we say what happened.
+import { formatBytes } from '../lib/util.js';
+import { toast } from './components.js';
 
 const MOBILE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 const PREF = 'nk.bgTransfers';
@@ -43,13 +46,28 @@ export class KeepAlive {
     document.addEventListener('pointerdown', prime, { capture: true, passive: true });
     document.addEventListener('keydown', prime, { capture: true });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return;
+      if (document.hidden) {
+        this.away = MOBILE && this.busy ? { at: Date.now(), marks: this.t.active.map((j) => [j, j.done || 0]) } : null;
+        return;
+      }
+      this.report();
       if (this.on) this.wake();
       // Back in the app: anything that failed while the phone was asleep gets another go.
       for (const j of this.t.jobs) if (j.state === 'error' && RETRYABLE.test(j.error || '')) this.t.retry(j);
     });
     transfers.on('update', () => this.update());
     transfers.on('idle', () => this.update());
+  }
+
+  // Back in the app after being away during transfers: did they carry on?
+  report() {
+    const away = this.away;
+    this.away = null;
+    if (!away) return;
+    const secs = (Date.now() - away.at) / 1000;
+    const moved = away.marks.reduce((a, [j, done]) => a + Math.max(0, (j.done || 0) - done), 0);
+    if (moved > 0 && secs >= 10) toast(`Kept going while you were away: ${formatBytes(moved)} more.`, { duration: 9000 });
+    else if (moved === 0 && secs >= 90) toast('Your phone paused the transfers while you were away. They’re carrying on now.', { duration: 9000 });
   }
 
   setEnabled(on) {

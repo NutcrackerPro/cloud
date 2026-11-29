@@ -3,7 +3,7 @@ import { h, store, unb64, td } from '../lib/util.js';
 import { icon, GOOGLE_G } from '../ui/icons.js';
 import { unlockWithPassword, unlockWithRecovery, unlockWithGoogle, withPassword, parseHeader, decodePairing, WrongSecret, usesUsername } from '../crypto/header.js';
 import { Vault } from '../vault/vault.js';
-import { trustDevice, trustedVmk } from '../vault/device.js';
+import { trustDevice, checkTrust } from '../vault/device.js';
 import { unlockFileName, headerFileName } from '../auth/google.js';
 import { passwordStrength, acceptablePassword, confirmPasswordChoice, toast } from '../ui/components.js';
 import { setAvatar } from './landing.js';
@@ -20,6 +20,12 @@ const greeting = (name) => {
 // and the box stays as you left it next time.
 const REMEMBER = 'nk.remember';
 const wantsRemember = () => store.get(REMEMBER, false) === true;
+const VERSION = 13; // shown on the lock screen; keep in step with CACHE in sw.js
+const WHY = {
+  none: 'No saved sign-in on this device yet',
+  expired: 'Your saved sign-in ran out',
+  lost: 'This device lost your saved sign-in. Sign in once more and it’s saved a sturdier way',
+};
 
 export function initUnlock(ctx, { onUnlocked }) {
   const dock = document.querySelector('.gate-dock');
@@ -111,6 +117,7 @@ export function initUnlock(ctx, { onUnlocked }) {
       metaLine('Locked · AES-256'),
       form,
       h('label', { class: 'lock-remember' }, remember, 'Keep this device unlocked for 30 days'),
+      h('p', { class: 'lock-why' }, `v${VERSION}`),
       alt);
     const first = user || input;
     ctx.unlock = { focus: () => first.focus({ preventScroll: true }) };
@@ -274,13 +281,20 @@ export function initUnlock(ctx, { onUnlocked }) {
   if (ctx.justPaired) status('Paired. Enter your password.');
   if (ctx.pairError) status('That pairing link didn’t work. Make a new one and try again.', { bad: true });
 
-  // A device you chose to keep unlocked opens straight away.
+  // A device you chose to keep unlocked opens straight away. While it does, the form is hidden so it
+  // never looks like it's asking; otherwise a small line says why it is asking.
   if (ctx.header) {
-    trustedVmk(ctx.header.id).then(async (vmk) => {
-      if (!vmk) return;
+    checkTrust(ctx.header.id).then(async ({ vmk, why }) => {
+      if (!vmk) {
+        const line = lockEl?.querySelector('.lock-why');
+        if (line) line.textContent = `${WHY[why]} · v${VERSION}`;
+        return;
+      }
+      lockEl?.classList.add('auto');
       setBusy(true);
+      status('Signing you in', { busy: true });
       try { await finish(vmk, ctx.header); }
-      catch (err) { setBusy(false); fail(err.message); }
+      catch (err) { lockEl?.classList.remove('auto'); setBusy(false); fail(err.message); }
     });
   }
 }
